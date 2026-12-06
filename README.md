@@ -62,7 +62,9 @@ Black Ops
 </table>
 
 Las cinco bases de `main` contienen **un EBOOT DEX por base** y los SPRX correspondientes con firma **retail**.
-MagicKey genera salidas para DEX, CEX y HEN. `Release/<CEX|DEX|HEN>/<COD_Juego>/{EBOOT,SPRX}/` está reservado para paquetes finales y contiene solo `.gitkeep`.
+MagicKey genera salidas para DEX, CEX y HEN. `Release/` guarda los paquetes terminados, una carpeta por entrega con su `LEEME.md`: `Release/xXKinkModZXx/` (MW3 Eternal 1.7) y `Release/Eternal_Fixed/` (1.0).
+
+El parche de estabilidad 1.8 retira la carga automática, refuerza la carga manual y renueva los nombres. Está disponible como código fuente y queda pendiente la prueba en PS3. [Parche de MW3 Eternal](Tool/MW3_Eternal/estabilidad-1.8.patch)
 
 ---
 
@@ -131,7 +133,7 @@ Las bases actuales aportan el **EBOOT DEX `8000`**. Las consolas CEX con CFW y l
 2. **Ejecuta [3] Convertir** con un espacio de trabajo sin editables previos para generar el EBOOT con el mismo ELF. Si la variante requiere otro cargador, usa **[1] Descifrar**, edita el ELF y luego **[2] Firmar**.
 3. **Reúne** los SPRX retail de la cadena. Las opciones **[2]** y **[3]** generan SPRX retail. La opción **[8] Invertir** convierte los SPRX retail a debug, exclusivo de DEX.
 4. **Comprueba** con **[4] Estado** que el EBOOT y los SPRX del paquete indiquen `0004`. Prueba la cadena en una consola de la plataforma correspondiente.
-5. **Guarda** el paquete validado en `Release/CEX/<COD_Juego>/{EBOOT,SPRX}/` o `Release/HEN/<COD_Juego>/{EBOOT,SPRX}/`. Documenta las rutas y el resultado de la prueba antes de incorporar la variante a las bases.
+5. **Guarda** el paquete validado en `Release/<nombre de la entrega>/` con su `LEEME.md` (plataforma, versión y md5). Documenta las rutas y el resultado de la prueba antes de incorporar la variante a las bases.
 
 ---
 
@@ -191,7 +193,7 @@ flowchart LR
 1. **Copia el EBOOT DEX** a `input/Eboot/DEX/` y coloca los SPRX de la base en `input/SPRX/DEX/`. MagicKey determina el método por la firma del archivo. Puede avisar de que el SPRX de una base DEX tiene firma retail.
 2. **[1] Descifrar** crea `EBOOT.ELF` y `<nombre>.prx` junto a los originales. Puedes editarlos ahí.
 3. **[2] Firmar** genera las salidas en `output/`. MagicKey compara el ELF o PRX de origen con el extraído de la salida y comprueba que la copia HEN coincide con CEX.
-4. **[4] Estado** muestra las firmas y los tamaños de las entradas y salidas. Copia manualmente los archivos del paquete validado a `Release/<plataforma>/<COD_Juego>/`.
+4. **[4] Estado** muestra las firmas y los tamaños de las entradas y salidas. Copia manualmente los archivos del paquete validado a `Release/<nombre de la entrega>/`.
 
 > 💡 **[3] Convertir** ejecuta [1] y [2] en secuencia. En modo sin menú, [1] conserva cualquier `.ELF` o `.prx` que ya exista y [2] lo firma. El menú interactivo pregunta antes de sobrescribir el editable.
 >
@@ -260,8 +262,9 @@ detecta del original firmado que dejes junto al `.ELF`/`.prx`; para forzarlo, `s
 ├── 📁 COD_Ghost
 │   ├── Base 1 (Eternal)/ ─ EBOOT/EBOOT.BIN · SPRX/Ghosts_Eternal.sprx · SPRX/Ghosts_Eternal_original.sprx
 │   └── Base 2 (Synergy)/ ─ EBOOT/EBOOT.BIN · SPRX/Ghosts_Synergy.sprx · SPRX/Synergy_original.sprx
-├── 📁 Release/ ─ CEX · DEX · HEN  (solo .gitkeep)
+├── 📁 Release/ ─ una carpeta por entrega: xXKinkModZXx/ (MW3 Eternal 1.7) · Eternal_Fixed/ (1.0)
 ├── 📁 Tool/
+│   ├── MW3_Eternal/estabilidad-1.8.patch ─ perfiles manuales y nombres
 │   ├── MagicKey/ ─ MagicKey.cmd · engine/ · input/ · output/
 │   └── TrueAncestor SELF Resigner/
 ├── 📄 8 scripts .ps1 de análisis local
@@ -282,13 +285,13 @@ flowchart LR
     A["Base DEX<br/>EBOOT + SPRX"] --> K["MagicKey<br/>[1] + [2] o [3]"]
     K --> V["output/{DEX,CEX,HEN}"]
     V --> I["Prueba en la PS3"]
-    I --> R["Release/plataforma/juego/"]
+    I --> R["Release/entrega/"]
 ```
 
 1. **Elige la base** y reúne su EBOOT y todos los SPRX de la cadena.
 2. **Procesa** los archivos con MagicKey si necesitas editar el ejecutable o generar otra firma.
 3. **Prueba** el paquete completo en la consola correspondiente. Para Vortex, conserva el árbol `Vortex/`.
-4. **Copia** los archivos del paquete validado a `Release/<plataforma>/<COD_Juego>/{EBOOT,SPRX}/` y actualiza la documentación.
+4. **Copia** los archivos del paquete validado a `Release/<nombre de la entrega>/` y actualiza la documentación.
 
 ---
 
@@ -403,7 +406,7 @@ git rm -r --cached -- '*desktop.ini'
 <summary><b>📁 Una carpeta vacía no aparece al clonar</b></summary>
 <br>
 
-Git no guarda carpetas vacías. Por eso llevan un `.gitkeep` las de `Release/*/*/*`, `Tool/MagicKey/input|output/*`, `raps`, `self`, `temp` y `COD_BlackOps/.../Vortex/BO1/Stats/`.
+Git no guarda carpetas vacías. Por eso llevan un `.gitkeep` las de `Tool/MagicKey/input|output/*`, `raps`, `self`, `temp` y `COD_BlackOps/.../Vortex/BO1/Stats/`.
 
 Ese `.gitkeep` es un archivo vacío: puedes dejarlo cuando copies `Vortex/` a la consola, no molesta.
 

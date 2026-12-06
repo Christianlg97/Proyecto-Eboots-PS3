@@ -37,7 +37,7 @@ CEX y HEN son destinos de MagicKey y de `Release/`, sin EBOOT versionados para e
 | CoD: Black Ops | `COD_BlackOps/` | `Base 1 (Vortex)` |
 
 Herramientas: **MagicKey** (§6, propia: descifra y firma para las 3 ramas) y **TrueAncestor SELF Resigner v1.98** (original, interactivo).
-`Release/<CEX|DEX|HEN>/<COD_Juego>/<EBOOT|SPRX>/` está preparado para los builds finales. Sus 18 carpetas de destino contienen solo `.gitkeep` en Git.
+`Release/` guarda los paquetes terminados, **una carpeta por entrega** con su `LEEME.md`: `Release/xXKinkModZXx/` es la vigente (MW3 Eternal traducido, versión **1.7**) y `Release/Eternal_Fixed/` la anterior (1.0). El árbol antiguo `Release/{CEX,DEX,HEN}/<COD_Juego>/{EBOOT,SPRX}/` se retiró en `4a4ba2c`.
 `COD_Mw2/` se retiró a propósito en `c511ae1`.
 
 ---
@@ -96,10 +96,14 @@ Proyecto Eboots PS3/
 │       ├── EBOOT/EBOOT.BIN               🟠 DEX
 │       └── SPRX/                         Ghosts_Synergy.sprx → Synergy_original.sprx
 │
-├── Release/                             (solo .gitkeep)
-│   └── {CEX,DEX,HEN}/{COD_BlackOps,COD_Ghost,COD_Mw3}/{EBOOT,SPRX}/
+├── Release/                             paquetes terminados, uno por entrega
+│   ├── xXKinkModZXx/                    🟢 vigente · MW3 Eternal 1.7 (es/autoload/nombres) + LEEME.md
+│   │   ├── MW3Eternal.sprx              retail `0004` · parche sobre el SPRX de la base
+│   │   └── EBOOT.BIN                    copia del EBOOT DEX de la base, sin cambios
+│   └── Eternal_Fixed/                   entrega anterior (1.0) · incluye sin_autoload/
 │
 └── Tool/
+    ├── MW3_Eternal/estabilidad-1.8.patch  cambios de código para perfiles manuales y nombres
     ├── MagicKey/                         🔑 motor propio → §6
     │   ├── MagicKey.cmd                   menú [0–8] · modos sin menú 1, 2, 3, 4 y 8 · CRLF
     │   ├── engine/                        scetool · zlib1.dll · unfself · make_fself · data/
@@ -124,7 +128,7 @@ Proyecto Eboots PS3/
 | EBOOT DEX de MW3 Synergy | `EBOOT/DEX/EBOOT.BIN` | `COD_Mw3/Base 2 (Synergy)/EBOOT/DEX/EBOOT.BIN` |
 | SPRX | `SPRX/*.sprx` o el árbol que va en `/dev_hdd0/tmp/` | `SPRX/MW3_Synergy.sprx` · `SPRX/Vortex/BO1/BO1.sprx` |
 | Nuevas variantes por plataforma | `EBOOT/<VARIANTE>/EBOOT.BIN` y `SPRX/<VARIANTE>/` si cambian los módulos | `EBOOT/HEN/EBOOT.BIN` |
-| Release | `Release/<CEX\|DEX\|HEN>/<COD_Juego>/<EBOOT\|SPRX>/` | `Release/HEN/COD_Mw3/SPRX/` |
+| Release | `Release/<nombre de la entrega>/` con su `LEEME.md` | `Release/xXKinkModZXx/MW3Eternal.sprx` |
 
 El EBOOT de MW3 Synergy conserva su subcarpeta `DEX/`. Consulta el inventario antes de construir rutas automáticamente.
 
@@ -190,9 +194,9 @@ retail con MagicKey. La verificación de MagicKey comprueba el contenido del eje
 2. Usa **[3] Convertir** para generar `output/HEN/EBOOT/EBOOT.BIN` con el mismo ELF si partes de un espacio de trabajo sin editables previos. Si la variante requiere otro cargador, usa **[1] Descifrar**, edita el ELF y usa **[2] Firmar**.
 3. Reúne los SPRX retail de la cadena (§4.1). Para regenerarlos, usa **[3]** o **[1] + [2]** con esos módulos. **[8] Invertir** convierte los SPRX retail a debug `0x8000`, exclusivo de DEX.
 4. Revisa con **[4] Estado** que el EBOOT y los SPRX que vas a distribuir indiquen `0004`. Prueba la cadena completa en una consola HEN.
-5. Guarda la nueva variante en la base según §3 y copia el paquete a `Release/HEN/<COD_Juego>/{EBOOT,SPRX}/`. Registra en el mismo commit las rutas, las firmas, la cadena y el resultado de la prueba (§12).
+5. Guarda la nueva variante en la base según §3 y copia el paquete a `Release/<nombre de la entrega>/` con su `LEEME.md`. Registra en el mismo commit las rutas, las firmas, la cadena y el resultado de la prueba (§12).
 
-La salida CEX de MagicKey es idéntica a la salida HEN. Usa `Release/CEX/` para un paquete validado en CEX.
+La salida CEX de MagicKey es idéntica a la salida HEN. Un paquete validado en CEX va a su propia carpeta de `Release/`, indicando la plataforma en el `LEEME.md`.
 
 ---
 
@@ -277,6 +281,7 @@ Los `unknown_3`/`unknown_4` de los capability flags **no se replican**: en cada 
 | Archivo | Contenido | Consejo |
 |---|---|---|
 | `AGENTS.md` / `README.md` | Documentación | — |
+| `Tool/MW3_Eternal/estabilidad-1.8.patch` | Parche fuente de estabilidad para MW3 Eternal | Revisado en memoria. Pendiente de prueba en PS3. |
 | `Tool/MagicKey/MagicKey.cmd` | Motor MagicKey (batch) | Lee solo la subrutina que necesites (`:op_*`, `:sign_one`, `:invert_one`, `:sign_retail`, `:sign_debug`, `:sig`…) |
 | `Fix_desktop_ini(commits).cmd` | Borra `desktop.ini` dentro de `.git/` y lanza `git status` | Ejecutar según §10 |
 | `analyze_elf.ps1`, `analyze_prx.ps1`, `extract_context.ps1`, `extract_prx_strings.ps1` | Scripts locales de inspección de ELF y PRX | Trabajan con archivos descifrados |
@@ -347,7 +352,7 @@ rm -rf "$O"
 - **Ejecutables vaciados**: en `c511ae1`, `scetool.exe` y `Rtlen.exe` quedaron a 0 bytes (restaurados en `63e08fb`).
   Tamaños correctos: `scetool.exe` 73 216 B · `Rtlen.exe` 2 048 B. Revisa con `find Tool -type f -size 0` antes de commitear.
   MagicKey comprueba su `engine/` al arrancar y avisa si falta algo o pesa 0 bytes.
-- **Carpetas vacías**: git no las guarda. Las necesarias llevan `.gitkeep`: `Release/*/*/*`, `Tool/MagicKey/{input,output}/*`,
+- **Carpetas vacías**: git no las guarda. Las necesarias llevan `.gitkeep`: `Tool/MagicKey/{input,output}/*`,
   `raps/`, `self/`, `temp/` y `Vortex/BO1/Stats/`.
 - **`.cmd` con LF**: saltos a etiquetas erróneos → §6.4.
 
@@ -359,7 +364,7 @@ rm -rf "$O"
 - ✅ `git status` antes de empezar (carpeta compartida, §2).
 - ✅ Antes de modificar un binario, verifica su md5 contra §4.
 - ✅ Nuevas variantes dentro de su base. Usa `Base N (<Menú>)/EBOOT/<VARIANTE>/` y, si cambian, `SPRX/<VARIANTE>/`.
-- ✅ Builds finales en `Release/<CEX|DEX|HEN>/<COD_Juego>/<EBOOT|SPRX>/`, con todos los SPRX de la cadena.
+- ✅ Builds finales en `Release/<nombre de la entrega>/`, con todos los SPRX de la cadena y un `LEEME.md` que diga plataforma, versión y md5.
 - ✅ Descifrar/firmar: **MagicKey en modo sin menú** (`MagicKey.cmd 1|2|3|4|8`) o las recetas de §9 con salida fuera del repo.
 - ✅ Tras editar cualquier `.cmd`: reconvertir a CRLF y comprobarlo (§6.4).
 - ⛔ No leer ni buscar dentro de binarios firmados ni de `data/keys` (usa §4.1 o descifra según §6/§9).
@@ -381,4 +386,4 @@ Actualiza **en el mismo commit** que lo provoque:
 - Refleja también el cambio en `README.md` (misma estética: emojis, tablas, `<details>`, mermaid).
 - Si añades otro asistente de IA, crea su archivo puntero hacia `AGENTS.md` (ver `CLAUDE.md`).
 
-<sub>Mapa revisado el 2026-12-06 sobre `2e7598a` · bases DEX y MagicKey con [8] Invertir.</sub>
+<sub>Mapa revisado el 2026-12-06 sobre `4a4ba2c` · bases DEX, MagicKey con [8] Invertir y `Release/` por entregas.</sub>
