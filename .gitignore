@@ -1,0 +1,21 @@
+# ╔══════════════════════════════════════════════════════════════╗
+# ║  Proyecto Eboots PS3 · .gitignore                            ║
+# ╚══════════════════════════════════════════════════════════════╝
+
+# ── Google Drive para escritorio ─────────────────────────────────
+# Drive genera un desktop.ini (icono de carpeta) en CADA carpeta.
+# Nota: un desktop.ini dentro de .git/ no se puede ignorar desde aquí;
+# para eso está "Fix_desktop_ini(commits).cmd".
+[Dd]esktop.ini
+.tmp.drivedownload/
+.tmp.driveupload/
+
+# ── Basura de Windows ────────────────────────────────────────────
+Thumbs.db
+ehthumbs.db
+$RECYCLE.BIN/
+~$*
+
+# ── TrueAncestor SELF Resigner: archivos intermedios ─────────────
+Tool/TrueAncestor SELF Resigner/temp/*
+!Tool/TrueAncestor SELF Resigner/temp/.gitkeep
