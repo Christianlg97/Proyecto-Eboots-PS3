@@ -2,9 +2,14 @@
 
 SPRX parcheado sobre `MW3Eternal.sprx`. El **EBOOT no se toca**.
 La 1.0 está probada en consola (Evilnat 4.93 DEX). En las pruebas de la 1.6, el autoload no funcionó correctamente y la consola no se congeló al cambiar el nombre a mano y jugar.
-La 1.7 funcionó en las pruebas en partida con el menú limpio. Con un perfil guardado y cargado al reiniciar, la consola se congeló entre 15 segundos y un minuto después de entrar en partida.
+En la 1.7, el cuelgue se reproduce al elegir **Cargar perfil** en el menú con un perfil guardado.
+En las pruebas anteriores, el menú limpio funcionó en partida y también se observó un cuelgue después de que el autoload cargase un perfil al reiniciar.
 
-La auditoría local confirmó que una lectura incompleta podía darse por válida y que «Sin sacudida al recibir» restauraba una instrucción distinta a la del EBOOT original. Queda por comprobar en la PS3 si alguno provocó el cuelgue observado.
+La carga manual vuelve a aplicar «Sin sacudida al recibir» con cada perfil. Si el ajuste está apagado, la 1.7 escribe un salto que difiere del EBOOT original. La lectura de perfiles también podía aceptar un archivo incompleto, y varios ajustes accedían a variables que podían faltar.
+El parche fuente 1.8 corrige esas rutas. Conserva el formato de 1.004 bytes y guarda la versión anterior en `.profiles_backup/` antes de sobrescribir un perfil válido. Si el perfil principal queda incompleto, la carga intenta recuperar esa copia.
+La validación en memoria cubrió crear, editar, guardar, recargar, recuperar tras una escritura parcial y reintentar el guardado. También comprobó la instrucción aplicada con «Sin sacudida al recibir» activado y desactivado. Queda pendiente comprobar el resultado en PS3.
+
+El parche 1.8 está integrado en **MagicKey [9] Parchear** e incluye 253 nombres revisados (52 del equipo y 201 del diccionario), con guiones y números. Se validan el máximo de 15 caracteres, las insignias de hasta 4 y las 2.464 configuraciones con adornos. Los binarios de esta carpeta siguen siendo la entrega 1.7; las salidas nuevas se generan en `Tool/MagicKey/output/`. [Uso del parche](../../Tool/MagicKey/patches/README.md).
 
 | Archivo | Qué es | Dónde va |
 |---|---|---|

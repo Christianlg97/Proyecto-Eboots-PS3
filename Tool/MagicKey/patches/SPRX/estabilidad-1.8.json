@@ -1,0 +1,18 @@
+{
+    "format":  "MagicKey-source-v1",
+    "name":  "MW3 Eternal 1.8 - estabilidad y perfiles manuales",
+    "kind":  "SPRX",
+    "source":  "mw3-eternal",
+    "entry":  "patch_mw3_v6.js",
+    "targetNames":  [
+                        "MW3Eternal"
+                    ],
+    "inputSha256":  [
+                        "b75555aa4743d639107b87b671a43dd85e809bfc1a73131ba99c4020251f9ac3",
+                        "a5b3259f36339adc82c407de7bb328d0f23ffc6b2a5958ae356d46f420a1f602",
+                        "70c4f26ea51ac02912c4c83fbe63e9df7741518bd46b6e647b37f3f6cb3a8ac4"
+                    ],
+    "outputSha256":  "c7e62628732bc2755e501e93e2fec0f68e5281af1910f899a8691d1f2b9d335e",
+    "baseFile":  "../../COD_Mw3/Base 1 (Eternal)/SPRX/MW3Eternal.sprx",
+    "baseSha256":  "b75555aa4743d639107b87b671a43dd85e809bfc1a73131ba99c4020251f9ac3"
+}

@@ -2,6 +2,9 @@
 *.cmd text eol=crlf
 *.bat text eol=crlf
 
+# Los diffs conservan el espacio de sus lineas de contexto vacias.
+*.patch text eol=lf whitespace=-blank-at-eol
+
 # Binarios de PS3 y herramientas: nunca tocar fin de línea ni hacer diff de texto
 *.BIN  binary
 *.bin  binary

@@ -20,7 +20,9 @@ rem  a retail 0004 (output\CEX y output\HEN). Usa el .ELF / .prx de [1]
 rem  si existe; si no, descifra el original.
 rem
 rem  Uso:  MagicKey.cmd          menu interactivo
-rem        MagicKey.cmd 1..4, 8  ejecuta esa opcion sin menu (automatizable)
+rem        MagicKey.cmd 1..4, 8, 9  ejecuta esa opcion sin menu
+rem  [9] Parchear: patches\EBOOT o patches\SPRX, descifra si hace falta,
+rem  aplica el parche compatible y firma/verifica sin editar input.
 rem ======================================================================
 
 set "MK=%~dp0"
@@ -29,6 +31,10 @@ set "ENG=%MK%\engine"
 set "IN=%MK%\input"
 set "OUT=%MK%\output"
 set "TMPV=%TEMP%\MagicKey_verify"
+rem Rutas internas para las pasadas aisladas de [9] y las pruebas.
+if defined MK_INPUT set "IN=%MK_INPUT%"
+if defined MK_OUTPUT set "OUT=%MK_OUTPUT%"
+set "MK_RC=0"
 set "RETAIL=--sce-type=SELF --compress-data=TRUE --key-revision=04 --self-auth-id=1010000001000003 --self-vendor-id=01000002 --self-type=APP --self-add-shdrs=TRUE --self-ctrl-flags=4000000000000000000000000000000000000000000000000000000000000002"
 rem  app version del SELF: 0001000000000000 = 01.00 (casi todo el repo)
 rem                        0100000000000000 = 100.00 (los SPRX de MW3: Eternal y Synergy)
@@ -61,6 +67,8 @@ if "%~1"=="2" call :op_sign
 if "%~1"=="3" call :op_convert
 if "%~1"=="4" call :op_status
 if "%~1"=="8" call :op_invert
+if "%~1"=="9" call :op_patch
+set "MK_RC=%errorlevel%"
 goto :end
 
 rem ======================================================================
@@ -82,11 +90,12 @@ echo     %cT%[5]%cR%  Carpeta     %cD%abrir MagicKey en el Explorador%cR%
 echo     %cT%[6]%cR%  Limpiar     %cD%vaciar output y/o borrar editables%cR%
 echo     %cT%[7]%cR%  Ayuda       %cD%como se usa%cR%
 echo     %cT%[8]%cR%  Invertir    %cD%retail a debug / debug a retail  (EBOOT y SPRX)%cR%
+echo     %cT%[9]%cR%  Parchear    %cD%descifrar, aplicar patches y firmar en output%cR%
 echo     %cT%[0]%cR%  Salir
 echo.
-choice /c 123456780 /n /m "    Elige una opcion: "
+choice /c 1234567890 /n /m "    Elige una opcion: "
 set "OPT=%errorlevel%"
-if "%OPT%"=="9" goto :end
+if "%OPT%"=="10" goto :end
 echo.
 if "%OPT%"=="1" call :op_decrypt
 if "%OPT%"=="2" call :op_sign
@@ -96,6 +105,7 @@ if "%OPT%"=="5" call :op_open
 if "%OPT%"=="6" call :op_clean
 if "%OPT%"=="7" call :op_help
 if "%OPT%"=="8" call :op_invert
+if "%OPT%"=="9" call :op_patch
 if not "%OPT%"=="5" call :wait
 goto :menu
 
@@ -110,6 +120,7 @@ for %%T in (DEX CEX HEN) do (
   for %%F in ("%IN%\SPRX\%%T\*.sprx") do call :decrypt_one "%%~fF" %%T SPRX
 )
 call :summary
+if %NERR% GTR 0 exit /b 1
 exit /b 0
 
 :decrypt_one
@@ -188,6 +199,7 @@ for %%T in (DEX CEX HEN) do (
 if exist "%TMPV%" rd /s /q "%TMPV%" 2>nul
 call :summary
 if %NOK% GTR 0 echo   %cD%Siguiente paso: copia output\^<RAMA^>\EBOOT y \SPRX a Release\^<RAMA^>\COD_^<Juego^>\%cR%
+if %NERR% GTR 0 exit /b 1
 exit /b 0
 
 :sign_one
@@ -275,9 +287,23 @@ rem  [3] CONVERTIR  (1 + 2)
 rem ======================================================================
 :op_convert
 call :op_decrypt
+if errorlevel 1 exit /b 1
 echo.
 call :op_sign
-exit /b 0
+exit /b %errorlevel%
+
+rem ======================================================================
+rem  [9] PARCHEAR  (trabajo temporal; input se conserva)
+rem ======================================================================
+:op_patch
+call :header "9 - PARCHEAR   (descifrar, parchear y firmar)"
+where node.exe >nul 2>&1
+if errorlevel 1 (
+  echo   %cE%[ERROR]%cR%  La opcion [9] necesita Node.js instalado y disponible en PATH.
+  exit /b 1
+)
+node.exe "%ENG%\apply-patches.js" "%MK%" "%IN%" "%OUT%"
+exit /b %errorlevel%
 
 rem ======================================================================
 rem  [4] ESTADO
@@ -454,6 +480,10 @@ echo     *  Opcion [8]: cada EBOOT y SPRX firmado de input pasa a la firma CONTR
 echo          retail 0004 -^> debug 8000   en output\DEX\
 echo          debug 8000  -^> retail 0004  en output\CEX\ y output\HEN\
 echo        Si existe tu .ELF / .prx de la opcion [1], firma ese (con tus ediciones); si no, descifra el original.
+echo     *  Opcion [9]: usa patches\EBOOT\ o patches\SPRX\ segun el destino del parche.
+echo        Descifra si hace falta, comprueba SHA-256, aplica el parche y firma las tres ramas.
+echo        Conserva input y verifica todo antes de copiar a output. Necesita Node.js y Git.
+echo        Un .patch de fuentes necesita su .json y las fuentes de engine\patch-sources\.
 echo.
 echo   %cB%Firmas%cR%
 echo     %cO%DEX%cR%   EBOOT: FSELF debug  (make_fself, 8000)    SPRX: retail 0004   (con [8]: debug 8000)
@@ -465,7 +495,7 @@ echo   %cB%Despues%cR%
 echo     Copia output\^<RAMA^>\EBOOT y \SPRX a  Release\^<RAMA^>\COD_^<Juego^>\  y actualiza AGENTS.md y README.md.
 echo     En la consola, los SPRX van en /dev_hdd0/tmp/  (todos los de la cadena de carga).
 echo.
-echo   %cB%Sin menu%cR%   MagicKey.cmd 1  /  2  /  3  /  4  /  8   %cD%(en este modo nunca sobrescribe tus .ELF / .prx)%cR%
+echo   %cB%Sin menu%cR%   MagicKey.cmd 1  /  2  /  3  /  4  /  8  /  9   %cD%(conserva tus editables)%cR%
 exit /b 0
 
 rem ======================================================================
@@ -550,6 +580,7 @@ exit /b 0
 :ensure_dirs
 for %%K in (Eboot SPRX) do for %%T in (DEX CEX HEN) do if not exist "%IN%\%%K\%%T" mkdir "%IN%\%%K\%%T"
 for %%T in (DEX CEX HEN) do for %%K in (EBOOT SPRX) do if not exist "%OUT%\%%T\%%K" mkdir "%OUT%\%%T\%%K"
+for %%K in (EBOOT SPRX) do if not exist "%MK%\patches\%%K" mkdir "%MK%\patches\%%K"
 exit /b 0
 
 :check_engine
@@ -575,5 +606,4 @@ exit /b 1
 
 :end
 if exist "%TMPV%" rd /s /q "%TMPV%" 2>nul
-endlocal
-exit /b 0
+endlocal & exit /b %MK_RC%
