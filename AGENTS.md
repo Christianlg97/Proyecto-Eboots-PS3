@@ -117,7 +117,7 @@ Proyecto Eboots PS3/
 │
 └── Tool/
     ├── MagicKey/                  🔑 motor propio → §6
-    │   ├── MagicKey.cmd           menú (1-7) o sin menú: MagicKey.cmd 1|2|3|4 · CRLF obligatorio
+    │   ├── MagicKey.cmd           menú (1-8) o sin menú: MagicKey.cmd 1|2|3|4|8 · CRLF obligatorio
     │   ├── engine/                scetool · zlib1.dll · unfself · make_fself · data/{keys,ldr_curves,vsh_curves}
     │   ├── input/Eboot/{DEX,CEX,HEN}/   EBOOT firmado → aquí aparece <nombre>.ELF editable
     │   ├── input/SPRX/{DEX,CEX,HEN}/    SPRX firmado  → aquí aparece <nombre>.prx editable
@@ -252,6 +252,7 @@ Están **sin probar en consola HEN**.
 1. Copia el EBOOT DEX (`0x8000`) a `Tool/MagicKey/input/Eboot/DEX/` y sus SPRX a `input/SPRX/<rama>/`.
 2. **Sin cambios de código** → opción **[3] Convertir**.
    **Si el menú HEN carga otro SPRX** (como Eternal → `EternalPaste.sprx`) → **[1]**, parchea la ruta/puntero en el `.ELF`, y **[2]**.
+   ⚠ **No uses [8] Invertir con los SPRX** para HEN: son retail y los pasaría a debug `8000` (solo DEX).
 3. Toma `output/HEN/EBOOT/EBOOT.BIN` y `output/HEN/SPRX/*.sprx` (MagicKey ya verifica firma `0004` y ELF idéntico)
    y guárdalos en la base: `COD_<Juego>/Base N (<Menú>)/EBOOT/HEN/` y `SPRX/HEN/`.
 
@@ -279,6 +280,7 @@ Trabaja solo dentro de su carpeta (`input/` → `output/`): **no lee ni escribe 
 | **[2] Firmar** | Cada `.ELF`/`.prx` de `input/` → `output/{DEX,CEX,HEN}/{EBOOT,SPRX}/<nombre>.BIN\|.sprx` y **verifica** cada salida | `MagicKey.cmd 2` |
 | **[3] Convertir** | [1] + [2] sin editar (p. ej. DEX → CEX/HEN) | `MagicKey.cmd 3` |
 | **[4] Estado** | Lista `input/` y `output/` con la firma detectada de cada archivo | `MagicKey.cmd 4` |
+| **[8] Invertir** | Cada `*.BIN`/`*.sprx` **firmado** de `input/` → **firma contraria**: retail `0004` → FSELF `8000` en `output/DEX/{EBOOT,SPRX}/` (**SPRX incluidos**) · debug `8000` → retail `0004` en `output/CEX/` y `output/HEN/`. Firma el `.ELF`/`.prx` de [1] si existe (con ediciones); si no, descifra a `%TEMP%`. Verifica como [2] | `MagicKey.cmd 8` |
 | [5] Carpeta · [6] Limpiar · [7] Ayuda | Explorador · vaciar `output` / borrar editables (con confirmación) · ayuda | solo menú |
 
 - `<T>` = rama de origen (`DEX`, `CEX`, `HEN`; un `CEX-HEN` o `HEN + XUID` va en `CEX` o `HEN`). La carpeta es orientativa:
@@ -286,20 +288,28 @@ Trabaja solo dentro de su carpeta (`input/` → `output/`): **no lee ni escribe 
 - `input/SPRX/<T>/` solo procesa `*.sprx` sueltos (no subcarpetas): para Vortex copia `BO1.sprx` y vuelve a colocarlo en `Vortex/BO1/`.
 - Descifrado: `8000` → `unfself` · `0004`/retail → `scetool -d` · ya ELF → se copia. NPDRM (PSN) no soportado → TrueAncestor.
 - Si el `.ELF`/`.prx` ya existe, el menú pregunta antes de sobrescribir; **el modo sin menú nunca sobrescribe** (lo omite).
-- Verificación de [2]: cada salida se descifra a `%TEMP%\MagicKey_verify` y se compara con `fc /b` contra el ELF/PRX de origen;
+- Verificación de [2] y [8]: cada salida se descifra a `%TEMP%\MagicKey_verify` y se compara con `fc /b` contra el ELF/PRX de origen;
   además se comprueba la key revision. Resultado `verificado` o `FALLO` por rama.
+- [8] no escribe nunca en `input/`. Avisa si dos entradas acaban en la misma salida en una pasada (p. ej. dos `EBOOT.BIN` retail → `output/DEX/EBOOT/EBOOT.BIN`).
+- [2] y [8] comparten las subrutinas de firma `:sign_retail` (CEX + HEN) y `:sign_debug` (FSELF `8000`).
 - El contenido de `input/` y `output/` está **ignorado por git** (solo se versionan las carpetas con `.gitkeep`).
 
 ### 6.2 · Salidas por rama
 
 | Rama | EBOOT | SPRX |
 |---|---|---|
-| 🟠 DEX | FSELF `8000` (`make_fself -u`) · mismo tamaño que los DEX del repo | retail `0004` (como todos los SPRX del repo) |
+| 🟠 DEX | FSELF `8000` (`make_fself -u`) · mismo tamaño que los DEX del repo | retail `0004` (como todos los SPRX del repo) · con **[8]**: FSELF `8000` |
 | 🟢 CEX | retail `0004` comprimido (`scetool`) | retail `0004` |
 | 🟡 HEN | **mismo archivo que CEX** (como los `CEX-HEN` de MW3 Synergy y Vortex) | retail `0004` |
 
 Validado con binarios reales: DEX→CEX de MW3 Synergy da **el mismo tamaño** (3 911 248 B) que el `CEX-HEN` original y
 descifra al **mismo ELF**. En Ghosts el CEX sale ~1.4 KB más pequeño que el original (otra compresión), con ELF idéntico.
+
+Validación de [8]: MW3 Synergy `CEX-HEN` → debug da **el mismo tamaño** (7 580 632 B) que el `DEX` del repo y el mismo ELF;
+la cabecera SCE (< `0x900`) difiere en ~630 B porque `make_fself` mete claves aleatorias. Ghosts Synergy `dex` → retail
+descifra al mismo ELF que el `cex`. `make_fself -u` acepta PRX: el SPRX debug conserva auth `1010000001000003`, vendor
+`01000002` y tipo APP, y `unfself` devuelve el PRX byte a byte. **El md5 nunca coincide**: ni `make_fself` ni `scetool`
+son deterministas (firmar dos veces el mismo ELF da archivos distintos). Un SPRX `8000` **solo carga en DEX**.
 
 ### 6.3 · Comandos internos (para depurar)
 
@@ -324,7 +334,7 @@ descifra al **mismo ELF**. En Ghosts el CEX sale ~1.4 KB más pequeño que el or
 - Llama a los `.exe` con **ruta completa** (`"%ENG%\scetool.exe"`): si `NoDefaultCurrentDirectoryInExePath` está activo,
   `cmd` no los encuentra en la carpeta actual.
 - Probar desde Git Bash: `cmd.exe //c` no hereda la carpeta; usa un lanzador con la ruta de Windows completa
-  (`cygpath -w`) y los modos `1`–`4`. No uses el menú en pruebas automáticas (`choice` espera teclado).
+  (`cygpath -w`) y los modos `1`–`4` y `8`. No uses el menú en pruebas automáticas (`choice` espera teclado).
 - Si actualizas TrueAncestor, actualiza también `engine/` (mismos archivos).
 
 ---
@@ -334,7 +344,7 @@ descifra al **mismo ELF**. En Ghosts el CEX sale ~1.4 KB más pequeño que el or
 | Archivo | Contenido | Consejo |
 |---|---|---|
 | `AGENTS.md` / `README.md` | Documentación | — |
-| `Tool/MagicKey/MagicKey.cmd` | Motor MagicKey (batch, ~440 líneas) | Lee solo la subrutina que necesites (`:op_*`, `:sign_one`, `:sig`…) |
+| `Tool/MagicKey/MagicKey.cmd` | Motor MagicKey (batch, ~560 líneas) | Lee solo la subrutina que necesites (`:op_*`, `:sign_one`, `:invert_one`, `:sign_retail`, `:sign_debug`, `:sig`…) |
 | `Fix_desktop_ini(commits).cmd` | Batch: borra `desktop.ini` dentro de `.git/` y lanza `git status` | 35 líneas |
 | `COD_BlackOps/.../Configurations/BRYAN.ini` | Configuración del menú Vortex | Solo si la tarea es sobre esa configuración |
 | `COD_BlackOps/.../SPRX/Vortex/Key.txt` | Parece una clave de licencia | ⛔ No leer ni copiar a ningún sitio |
@@ -415,7 +425,7 @@ rm -rf "$O"
 - ✅ Antes de modificar un binario, verifica su md5 contra §4.
 - ✅ Nuevas variantes dentro de su base: `Base N (<Menú>)/EBOOT/<VARIANTE>/` y, si cambian, `SPRX/<VARIANTE>/`.
 - ✅ Builds finales en `Release/<CEX|DEX|HEN>/<COD_Juego>/<EBOOT|SPRX>/`, con todos los SPRX de la cadena.
-- ✅ Descifrar/firmar: **MagicKey en modo sin menú** (`MagicKey.cmd 1|2|3|4`) o las recetas de §9 con salida fuera del repo.
+- ✅ Descifrar/firmar: **MagicKey en modo sin menú** (`MagicKey.cmd 1|2|3|4|8`) o las recetas de §9 con salida fuera del repo.
 - ✅ Tras editar cualquier `.cmd`: reconvertir a CRLF y comprobarlo (§6.4).
 - ⛔ No leer ni buscar dentro de binarios firmados ni de `data/keys` (usa §4.1 o descifra según §6/§9).
 - ⛔ No leer, citar ni copiar `Key.txt` (Vortex) ni otras claves de licencia.
@@ -436,4 +446,4 @@ Actualiza **en el mismo commit** que lo provoque:
 - Refleja también el cambio en `README.md` (misma estética: emojis, tablas, `<details>`, mermaid).
 - Si añades otro asistente de IA, crea su archivo puntero hacia `AGENTS.md` (ver `CLAUDE.md`).
 
-<sub>Última revisión del mapa: 2026-12-06 · commit base `f5c5721` + reestructuración en curso (MW3 por variantes, Black Ops)</sub>
+<sub>Última revisión del mapa: 2026-12-06 · commit base `f5c5721` + reestructuración en curso (MW3 por variantes, Black Ops) + MagicKey [8] Invertir</sub>

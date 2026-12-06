@@ -14,9 +14,13 @@ rem    DEX  EBOOT : make_fself -u        FSELF debug, key revision 8000
 rem    CEX  EBOOT : scetool  RETAIL      retail 0004, comprimido
 rem    HEN  EBOOT : identico a CEX       (como el CEX-HEN de MW3 Synergy)
 rem    SPRX       : RETAIL en las 3 ramas (como todos los SPRX del proyecto)
+rem  Invertir (opcion 8): cada EBOOT y SPRX firmado de input pasa a la
+rem  firma contraria. Retail 0004 a debug 8000 (output\DEX) y debug 8000
+rem  a retail 0004 (output\CEX y output\HEN). Usa el .ELF / .prx de [1]
+rem  si existe; si no, descifra el original.
 rem
 rem  Uso:  MagicKey.cmd          menu interactivo
-rem        MagicKey.cmd 1..4     ejecuta esa opcion sin menu (automatizable)
+rem        MagicKey.cmd 1..4, 8  ejecuta esa opcion sin menu (automatizable)
 rem ======================================================================
 
 set "MK=%~dp0"
@@ -48,6 +52,7 @@ if "%~1"=="1" call :op_decrypt
 if "%~1"=="2" call :op_sign
 if "%~1"=="3" call :op_convert
 if "%~1"=="4" call :op_status
+if "%~1"=="8" call :op_invert
 goto :end
 
 rem ======================================================================
@@ -68,11 +73,12 @@ echo     %cT%[4]%cR%  Estado      %cD%que hay en input y output, con su firma%cR
 echo     %cT%[5]%cR%  Carpeta     %cD%abrir MagicKey en el Explorador%cR%
 echo     %cT%[6]%cR%  Limpiar     %cD%vaciar output y/o borrar editables%cR%
 echo     %cT%[7]%cR%  Ayuda       %cD%como se usa%cR%
+echo     %cT%[8]%cR%  Invertir    %cD%retail a debug / debug a retail  (EBOOT y SPRX)%cR%
 echo     %cT%[0]%cR%  Salir
 echo.
-choice /c 12345670 /n /m "    Elige una opcion: "
+choice /c 123456780 /n /m "    Elige una opcion: "
 set "OPT=%errorlevel%"
-if "%OPT%"=="8" goto :end
+if "%OPT%"=="9" goto :end
 echo.
 if "%OPT%"=="1" call :op_decrypt
 if "%OPT%"=="2" call :op_sign
@@ -81,6 +87,7 @@ if "%OPT%"=="4" call :op_status
 if "%OPT%"=="5" call :op_open
 if "%OPT%"=="6" call :op_clean
 if "%OPT%"=="7" call :op_help
+if "%OPT%"=="8" call :op_invert
 if not "%OPT%"=="5" call :wait
 goto :menu
 
@@ -188,36 +195,19 @@ if /i "%KIND%"=="EBOOT" set "ONAME=%~n1.BIN"
 call :sig "%SRC%"
 if not "%SIG%"=="ELF" goto :sign_notelf
 
-set "O_DEX=%OUT%\DEX\%SUB%\%ONAME%"
-set "O_CEX=%OUT%\CEX\%SUB%\%ONAME%"
-set "O_HEN=%OUT%\HEN\%SUB%\%ONAME%"
-del /q "%O_DEX%" 2>nul
-del /q "%O_CEX%" 2>nul
-del /q "%O_HEN%" 2>nul
-
 echo   %cB%%SHOW%%cR%
 
-rem --- CEX: retail ------------------------------------------------------
-call :sce_enc "%SRC%" "%O_CEX%"
-call :verify "%O_CEX%" "%SRC%" RETAIL
-set "V_CEX=%VER%"
-
-rem --- HEN: mismo archivo que CEX ---------------------------------------
-set "V_HEN=FALLO"
-if exist "%O_CEX%" copy /y "%O_CEX%" "%O_HEN%" >nul 2>&1
-if not exist "%O_HEN%" goto :sign_hen_done
-fc /b "%O_HEN%" "%O_CEX%" >nul 2>&1
-if not errorlevel 1 set "V_HEN=%V_CEX%"
-:sign_hen_done
+rem --- CEX y HEN: retail (HEN es el mismo archivo que CEX) --------------
+call :sign_retail "%SRC%" %SUB% "%ONAME%"
 
 rem --- DEX: FSELF para EBOOT, retail para SPRX --------------------------
 if /i "%KIND%"=="SPRX" goto :sign_dex_sprx
-"%ENG%\make_fself.exe" -u "%SRC%" "%O_DEX%" >nul 2>&1
-call :verify "%O_DEX%" "%SRC%" DEX
-set "V_DEX=%VER%"
+call :sign_debug "%SRC%" %SUB% "%ONAME%"
 set "S_DEX=FSELF 8000"
 goto :sign_report
 :sign_dex_sprx
+set "O_DEX=%OUT%\DEX\%SUB%\%ONAME%"
+del /q "%O_DEX%" 2>nul
 copy /y "%O_CEX%" "%O_DEX%" >nul 2>&1
 call :verify "%O_DEX%" "%SRC%" RETAIL
 set "V_DEX=%VER%"
@@ -235,6 +225,31 @@ exit /b 0
 set /a NERR+=1
 echo   %cE%[ERROR]%cR%  %SHOW%   %cD%no es un ELF/PRX descifrado. Usa antes la opcion [1].%cR%
 exit /b 1
+
+:sign_retail
+rem sign_retail  elf_origen  EBOOT^|SPRX  nombre   ->  O_CEX O_HEN V_CEX V_HEN
+set "O_CEX=%OUT%\CEX\%~2\%~3"
+set "O_HEN=%OUT%\HEN\%~2\%~3"
+del /q "%O_CEX%" 2>nul
+del /q "%O_HEN%" 2>nul
+call :sce_enc "%~1" "%O_CEX%"
+call :verify "%O_CEX%" "%~1" RETAIL
+set "V_CEX=%VER%"
+set "V_HEN=FALLO"
+if exist "%O_CEX%" copy /y "%O_CEX%" "%O_HEN%" >nul 2>&1
+if not exist "%O_HEN%" exit /b 0
+fc /b "%O_HEN%" "%O_CEX%" >nul 2>&1
+if not errorlevel 1 set "V_HEN=%V_CEX%"
+exit /b 0
+
+:sign_debug
+rem sign_debug  elf_origen  EBOOT^|SPRX  nombre   ->  O_DEX V_DEX  (FSELF 8000)
+set "O_DEX=%OUT%\DEX\%~2\%~3"
+del /q "%O_DEX%" 2>nul
+"%ENG%\make_fself.exe" -u "%~1" "%O_DEX%" >nul 2>&1
+call :verify "%O_DEX%" "%~1" DEX
+set "V_DEX=%VER%"
+exit /b 0
 
 :line
 rem line  RAMA  archivo  firma  OK^|FALLO  EBOOT^|SPRX
@@ -281,6 +296,101 @@ if "%SIG%"=="DEX" set "ST=%cO%FSELF debug 8000%cR%"
 if "%SIG%"=="RETAIL" set "ST=%cG%retail %KREV%%cR%"
 if "%SIG%"=="ELF" set "ST=%cT%ELF editable%cR%"
 echo     %~2\%~nx1   %ST%   %cD%%~z1 bytes%cR%
+exit /b 0
+
+rem ======================================================================
+rem  [8] INVERTIR FIRMA  (retail a debug / debug a retail)
+rem ======================================================================
+:op_invert
+call :header "8 - INVERTIR   (retail a debug  /  debug a retail)"
+set /a NOK=0, NERR=0, NSKIP=0
+if exist "%TMPV%" rd /s /q "%TMPV%" 2>nul
+for %%T in (DEX CEX HEN) do (
+  for %%F in ("%IN%\Eboot\%%T\*.BIN") do call :invert_one "%%~fF" %%T EBOOT
+  for %%F in ("%IN%\SPRX\%%T\*.sprx") do call :invert_one "%%~fF" %%T SPRX
+)
+if exist "%TMPV%" rd /s /q "%TMPV%" 2>nul
+call :summary
+if %NOK% GTR 0 echo   %cD%Siguiente paso: copia output\^<RAMA^>\EBOOT y \SPRX a Release\^<RAMA^>\COD_^<Juego^>\%cR%
+exit /b 0
+
+:invert_one
+set "F=%~f1"
+set "DT=%~2"
+set "KIND=%~3"
+set "SHOW=%KIND%\%DT%\%~nx1"
+set "ONAME=%~nx1"
+set "SUB=SPRX"
+set "EXT=prx"
+if /i "%KIND%"=="EBOOT" set "SUB=EBOOT"
+if /i "%KIND%"=="EBOOT" set "EXT=ELF"
+set "EDIT=%~dpn1.%EXT%"
+set "ENAME=%~n1.%EXT%"
+
+call :sig "%F%"
+set "FROM=%SIG%"
+set "FKREV=%KREV%"
+if not "%FROM%"=="DEX" if not "%FROM%"=="RETAIL" goto :inv_notself
+if "%FROM%"=="DEX" if /i not "%DT%"=="DEX" call :warn_type "%SHOW%" "DEX (firma 8000)"
+if "%FROM%"=="RETAIL" if /i "%DT%"=="DEX" call :warn_type "%SHOW%" "retail (firma %FKREV%)"
+
+rem --- Origen: el editable de [1] si existe; si no, se descifra aqui ----
+set "USED_EDIT=1"
+set "SRC=%EDIT%"
+set "SRCTXT=tu %ENAME% (de la opcion 1)"
+if exist "%EDIT%" goto :inv_have_src
+set "USED_EDIT=0"
+set "SRC=%TMPV%\inv.elf"
+set "SRCTXT=descifrado del original"
+if not exist "%TMPV%" mkdir "%TMPV%"
+del /q "%SRC%" 2>nul
+if "%FROM%"=="DEX" "%ENG%\unfself.exe" "%F%" "%SRC%" >nul 2>&1
+if "%FROM%"=="RETAIL" call :sce_dec "%F%" "%SRC%"
+:inv_have_src
+call :sig "%SRC%"
+if not "%SIG%"=="ELF" goto :inv_fail
+if "%FROM%"=="DEX" goto :inv_to_retail
+
+rem --- retail a debug: FSELF 8000 en output\DEX -------------------------
+echo   %cB%%SHOW%%cR%   %cD%retail %FKREV% -^> debug 8000   origen: %SRCTXT%%cR%
+call :inv_mark DEX
+call :sign_debug "%SRC%" %SUB% "%ONAME%"
+call :line DEX "%O_DEX%" "FSELF 8000" "%V_DEX%" "%SUB%"
+echo.
+if "%V_DEX%"=="OK" (set /a NOK+=1) else (set /a NERR+=1)
+exit /b 0
+
+:inv_to_retail
+rem --- debug a retail: 0004 en output\CEX y output\HEN ------------------
+echo   %cB%%SHOW%%cR%   %cD%debug 8000 -^> retail 0004   origen: %SRCTXT%%cR%
+call :inv_mark CEX
+call :sign_retail "%SRC%" %SUB% "%ONAME%"
+call :line CEX "%O_CEX%" "retail 0004" "%V_CEX%" "%SUB%"
+call :line HEN "%O_HEN%" "retail 0004" "%V_HEN%" "%SUB%"
+echo.
+if "%V_CEX%%V_HEN%"=="OKOK" (set /a NOK+=1) else (set /a NERR+=1)
+exit /b 0
+
+:inv_notself
+set /a NERR+=1
+if "%FROM%"=="ELF" echo   %cE%[ERROR]%cR%  %SHOW%   %cD%no esta firmado (es un ELF). Para firmar editables usa la opcion [2].%cR%
+if not "%FROM%"=="ELF" echo   %cE%[ERROR]%cR%  %SHOW%   %cD%no es un SELF ni un ELF valido%cR%
+exit /b 1
+
+:inv_fail
+set /a NERR+=1
+if "%USED_EDIT%"=="1" echo   %cE%[ERROR]%cR%  %SHOW%   %cD%%ENAME% no es un ELF/PRX valido. Borralo o repite la opcion [1].%cR%
+if "%USED_EDIT%"=="0" echo   %cE%[ERROR]%cR%  %SHOW%   %cD%no se pudo descifrar. Si es de PSN (NPDRM) usa TrueAncestor.%cR%
+exit /b 1
+
+:inv_mark
+rem inv_mark  DEX^|CEX   avisa si otro archivo de esta pasada ya genero la misma salida
+set "MARK=%TMPV%\done\%~1-%SUB%-%ONAME%"
+set "MREST=output\%~1\%SUB%\%ONAME%"
+if /i "%~1"=="CEX" set "MREST=output\CEX y HEN\%SUB%\%ONAME%"
+if exist "%MARK%" echo   %cY%[AVISO]%cR%  %MREST% ya salio de otro archivo en esta pasada: se sobrescribe con este.
+if not exist "%TMPV%\done" mkdir "%TMPV%\done"
+type nul > "%MARK%"
 exit /b 0
 
 rem ======================================================================
@@ -331,17 +441,22 @@ echo     2. Opcion [1]: crea  EBOOT.ELF  y  ^<nombre^>.prx  junto al original. E
 echo     3. Opcion [2]: firma todo en  output\DEX\  output\CEX\  output\HEN\  (subcarpetas EBOOT y SPRX)
 echo        y verifica cada salida descifrandola y comparandola con tu ELF / PRX.
 echo     *  Opcion [3]: hace 1 + 2 de golpe. Sirve para pasar un EBOOT DEX a CEX / HEN sin editarlo.
+echo     *  Opcion [8]: cada EBOOT y SPRX firmado de input pasa a la firma CONTRARIA:
+echo          retail 0004 -^> debug 8000   en output\DEX\
+echo          debug 8000  -^> retail 0004  en output\CEX\ y output\HEN\
+echo        Si existe tu .ELF / .prx de la opcion [1], firma ese (con tus ediciones); si no, descifra el original.
 echo.
 echo   %cB%Firmas%cR%
-echo     %cO%DEX%cR%   EBOOT: FSELF debug  (make_fself, 8000)    SPRX: retail 0004
+echo     %cO%DEX%cR%   EBOOT: FSELF debug  (make_fself, 8000)    SPRX: retail 0004   (con [8]: debug 8000)
 echo     %cG%CEX%cR%   EBOOT: retail 0004 comprimido (scetool)  SPRX: retail 0004
 echo     %cY%HEN%cR%   identico a CEX  (mismo archivo, como el CEX-HEN de MW3 Synergy)
+echo     %cD%Un SPRX debug 8000 solo carga en DEX; un SPRX retail vale en las tres ramas.%cR%
 echo.
 echo   %cB%Despues%cR%
 echo     Copia output\^<RAMA^>\EBOOT y \SPRX a  Release\^<RAMA^>\COD_^<Juego^>\  y actualiza AGENTS.md y README.md.
 echo     En la consola, los SPRX van en /dev_hdd0/tmp/  (todos los de la cadena de carga).
 echo.
-echo   %cB%Sin menu%cR%   MagicKey.cmd 1  /  2  /  3  /  4   %cD%(en este modo nunca sobrescribe tus .ELF / .prx)%cR%
+echo   %cB%Sin menu%cR%   MagicKey.cmd 1  /  2  /  3  /  4  /  8   %cD%(en este modo nunca sobrescribe tus .ELF / .prx)%cR%
 exit /b 0
 
 rem ======================================================================

@@ -206,6 +206,7 @@ flowchart LR
 
 1. **Genera el EBOOT HEN con [MagicKey](#-magickey)**: pon el EBOOT DEX en `input/Eboot/DEX/` y usa **[3] Convertir**.
    Si el menú HEN carga otro SPRX, usa **[1]**, cambia la ruta en el `.ELF` y luego **[2]**.
+   ⚠️ Aquí no uses **[8] Invertir** con los SPRX: como ya son retail, los pasaría a debug `8000` (solo DEX).
 2. **Guárdalo en su base** como variante: `COD_<Juego>/Base N (<Menú>)/EBOOT/HEN/EBOOT.BIN` (o `CEX-HEN/` si sirve también para CEX) y, si sus SPRX cambian, `SPRX/HEN/`.
 3. **Comprueba las firmas**: MagicKey ya verifica cada salida (`0004` en EBOOT y SPRX). Puedes revisarlo con **[4] Estado**.
 4. **Confirma la cadena de carga** (qué SPRX carga el EBOOT y si ese carga otro). Tienes la receta en [`AGENTS.md`](AGENTS.md) §9.
@@ -236,6 +237,7 @@ flowchart LR
     [5]  Carpeta     abrir MagicKey en el Explorador
     [6]  Limpiar     vaciar output y/o borrar editables
     [7]  Ayuda       como se usa
+    [8]  Invertir    retail a debug / debug a retail  (EBOOT y SPRX)
     [0]  Salir
 ```
 
@@ -263,6 +265,7 @@ flowchart LR
     E -->|"[2] Firmar"| C["🟢 output/CEX"]
     E -->|"[2] Firmar"| H["🟡 output/HEN"]
     I -.->|"[3] Convertir"| D & C & H
+    I -.->|"[8] Invertir<br/>solo la firma contraria"| D & C & H
 ```
 
 1. **Pon el EBOOT firmado** en `input/Eboot/<rama de origen>/` y sus SPRX en `input/SPRX/<rama de origen>/`.
@@ -275,11 +278,24 @@ flowchart LR
 > 🛡️ Si ya existe un `.ELF` / `.prx`, MagicKey **pregunta antes de sobrescribir** tus ediciones.
 > 📁 MagicKey solo lee los `.sprx` sueltos de `input/SPRX/<rama>/`. En **Vortex**, copia `BO1.sprx` ahí y, al terminar, devuélvelo a `Vortex/BO1/`.
 
+### 🔁 [8] Invertir la firma
+
+Pasa cada EBOOT y SPRX **firmado** de `input/` a la **firma contraria** de golpe, sin pasar por [2]:
+
+| Firma real del original | Sale en | Firma nueva |
+|---|---|---|
+| 🟢🟡 retail `0004` | `output/DEX/EBOOT` · `output/DEX/SPRX` | 🟠 FSELF debug `8000` (**también los SPRX**) |
+| 🟠 debug `8000` | `output/CEX/…` y `output/HEN/…` | 🟢🟡 retail `0004` |
+
+- Si ya existe el `.ELF` / `.prx` de **[1]**, firma ese, **con tus ediciones**. Si no, descifra el original al momento (no deja nada en `input/`).
+- Cada salida se verifica igual que en [2]. Si dos archivos de `input/` acaban en la misma salida (p. ej. dos `EBOOT.BIN` retail), avisa.
+- ⚠️ Un SPRX debug `8000` **solo carga en DEX**. Los SPRX retail valen en las tres ramas: por eso [2] los deja en retail.
+
 ### ✍️ Qué firma genera en cada rama
 
 | Rama | EBOOT | SPRX |
 |:-:|---|---|
-| 🟠 **DEX** | FSELF debug `8000` (`make_fself`) | retail `0004` |
+| 🟠 **DEX** | FSELF debug `8000` (`make_fself`) | retail `0004` · con **[8]**: debug `8000` |
 | 🟢 **CEX** | retail `0004` comprimido (`scetool`) | retail `0004` |
 | 🟡 **HEN** | igual que CEX (el mismo archivo, como un `CEX-HEN`) | retail `0004` |
 
@@ -292,6 +308,9 @@ Salen de leer con `scetool -i` los EBOOT y SPRX del proyecto que ya funcionan. D
 - **DEX → CEX de MW3 Synergy**: sale con **el mismo tamaño** (3 911 248 B) que el `CEX-HEN` original y descifra al **mismo ELF**.
 - **DEX**: mismo tamaño que los EBOOT DEX del repo; solo cambian las claves aleatorias de la cabecera.
 - **SPRX**: van con firma retail en las tres ramas porque así están todos los SPRX del proyecto, también los de las variantes DEX.
+- **[8] retail → debug**: el `CEX-HEN` de MW3 Synergy sale con **el mismo tamaño** (7 580 632 B) que su EBOOT DEX del repo y **el mismo ELF**. Los SPRX debug conservan auth, vendor y tipo APP del retail.
+- **[8] debug → retail**: el `dex` de Ghosts Synergy descifra al **mismo ELF** que su `cex` del repo.
+- El md5 nunca coincide con el original: `make_fself` y `scetool` meten claves aleatorias en la cabecera (firmar dos veces el mismo ELF tampoco da el mismo archivo).
 
 Parámetros retail: key revision `04` · auth `1010000001000003` · vendor `01000002` · APP · app version `0001000000000000` · control flags `40…02` · comprimido.
 
@@ -542,7 +561,7 @@ Este repositorio incluye un **mapa para asistentes de IA**: [`AGENTS.md`](AGENTS
 | Gemini CLI | `GEMINI.md` | Importa `@./AGENTS.md` |
 | GitHub Copilot Chat | `.github/copilot-instructions.md` | Lo indica |
 
-El mapa incluye el árbol, el inventario de binarios, la **cadena de carga verificada**, la **rama HEN con sus pasos**, **MagicKey** (también sin menú: `MagicKey.cmd 1|2|3|4`) y las reglas de trabajo. Así la IA **no necesita hacer `grep` sobre binarios** y gasta muchos menos tokens.
+El mapa incluye el árbol, el inventario de binarios, la **cadena de carga verificada**, la **rama HEN con sus pasos**, **MagicKey** (también sin menú: `MagicKey.cmd 1|2|3|4|8`) y las reglas de trabajo. Así la IA **no necesita hacer `grep` sobre binarios** y gasta muchos menos tokens.
 
 > 📝 **Si cambias algo** (nueva base, nueva variante, binario reemplazado, nueva herramienta), **actualiza `AGENTS.md` y este README** en el mismo commit.
 > Convención de commits del equipo: español, primera persona, empezando con `- ` (ej.: `- Añado la variante HEN de Ghosts`).
