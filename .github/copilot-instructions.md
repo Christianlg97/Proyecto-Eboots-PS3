@@ -1,8 +1,6 @@
 # Instrucciones para GitHub Copilot
 
-Antes de buscar o leer archivos en este repositorio, lee **`AGENTS.md`** en la raíz.
-Contiene el árbol completo, el inventario de binarios (tamaño, firma, md5), el entorno
-(Windows + Git Bash, sin Python), la cadena de carga verificada de cada EBOOT (§4.1),
-la rama HEN con su checklist de release (§5), MagicKey para descifrar/firmar (§6) y las reglas de trabajo.
-
-El repo es casi todo binario (`EBOOT.BIN`, `.sprx`, `.exe`): no uses `grep` sobre él.
+Lee [el mapa del proyecto](../AGENTS.md) antes de explorar el repositorio.
+Las secciones 3 y 4 contienen las rutas de las bases DEX, las firmas y las cadenas de carga.
+Las secciones 5 y 6 describen la preparación para HEN y las salidas DEX, CEX y HEN de MagicKey.
+Sigue las reglas de la sección 11 al trabajar con binarios y con la carpeta compartida.

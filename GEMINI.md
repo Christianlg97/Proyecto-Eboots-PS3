@@ -1,6 +1,5 @@
 # GEMINI.md
 
-El mapa completo del proyecto está en `AGENTS.md` y se importa aquí abajo.
-Úsalo antes de cualquier búsqueda: el repo es casi todo binario y `grep` no sirve.
+Consulta el mapa del proyecto antes de explorar el repositorio. Reúne las rutas de las bases DEX, las cadenas de carga, la generación de salidas CEX y HEN con MagicKey y las reglas de trabajo.
 
 @./AGENTS.md

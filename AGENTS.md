@@ -11,7 +11,7 @@
 1. **Ubica archivos con este mapa** (§3 y §4). Si sospechas cambios: `git ls-files` (barato) y compara con §4.
 2. **No hagas `grep`/`Read` sobre** `*.BIN`, `*.sprx`, `*.exe`, `*.dll`, `*.rar`, `*.dds`, `data/*`. Son binarios o claves.
 3. **Qué carga cada EBOOT en la consola** → §4.1 (ya verificado; no hace falta descifrar nada).
-4. **¿Trabajo para HEN?** Lee §5 (rama HEN) antes de tocar nada.
+4. **¿Trabajo para HEN?** Lee §5 (preparación para HEN) antes de tocar nada.
 5. **¿Descifrar, editar o re-firmar un EBOOT/SPRX?** Usa **MagicKey** (§6), no comandos sueltos.
 6. **Si cambias estructura o binarios, actualiza este archivo y el README** (§12). Es la fuente de verdad.
 
@@ -20,19 +20,15 @@
 ## 1 · Qué es
 
 Repositorio de trabajo para **EBOOT.BIN y SPRX modificados (mod menus) de Call of Duty en PS3**.
-Cada juego tiene **bases**: una por menú (SPRX + los EBOOT que lo cargan). Dentro de cada base, los EBOOT y SPRX
-se separan por **variante de consola** (*rama* = línea por plataforma, **no** rama de git; todo vive en `main`):
+Cada juego tiene **bases**, una por menú, con el EBOOT y los SPRX que utiliza. Desde la reestructuración de `2e7598a`,
+las cinco bases de `main` contienen **un EBOOT DEX por base**. Los siete SPRX versionados usan firma retail.
+CEX y HEN son destinos de MagicKey y de `Release/`, sin EBOOT versionados para esas plataformas.
 
-| Variante (carpeta) | Consola | Firma EBOOT | Dónde existe |
+| Plataforma | Consola | Firma del EBOOT | Estado en las bases |
 |---|---|---|---|
-| 🟠 `DEX` | Consola DEX o CFW **Rebug** en modo DEX | `0x8000` debug | MW3 Eternal · MW3 Synergy · Black Ops Vortex · Ghosts (`dex`) |
-| 🟢 `CEX` | Retail con CFW | `0x0004` retail | Ghosts (`cex`) |
-| 🟢🟡 `CEX-HEN` | Un único EBOOT retail para CEX **y** HEN | `0x0004` retail | MW3 Synergy · Black Ops Vortex |
-| 🟡 `HEN` | Retail con PS3HEN (sin CFW) | `0x0004` retail | MW3 Eternal |
-| 🟡 `HEN + XUID` | Variante HEN del menú con XUID | `0x0004` retail | MW3 Eternal (**hoy idéntica a `HEN`**, §4.2) |
-
-> 🔑 **Regla verificada**: entre variantes **solo cambia la firma del mismo EBOOT**. Descifrados, el EBOOT retail y el DEX
-> de una misma base son **el mismo ELF byte a byte** (única excepción: MW3 Eternal HEN, ver §4.2).
+| 🟠 `DEX` | Consola DEX o CFW **Rebug** en modo DEX | `0x8000` debug | Las cinco bases tienen EBOOT DEX |
+| 🟢 `CEX` | Retail con CFW | `0x0004` retail | Salida de MagicKey, pendiente de validar por base |
+| 🟡 `HEN` | Retail con PS3HEN (sin CFW) | `0x0004` retail | Salida de MagicKey, pendiente de validar por base |
 
 | Juego | Carpeta | Bases |
 |---|---|---|
@@ -41,7 +37,7 @@ se separan por **variante de consola** (*rama* = línea por plataforma, **no** r
 | CoD: Black Ops | `COD_BlackOps/` | `Base 1 (Vortex)` |
 
 Herramientas: **MagicKey** (§6, propia: descifra y firma para las 3 ramas) y **TrueAncestor SELF Resigner v1.98** (original, interactivo).
-`Release/<CEX|DEX|HEN>/<COD_Juego>/<EBOOT|SPRX>/` es el destino de los builds finales (los tres juegos ya tienen carpeta; todas vacías).
+`Release/<CEX|DEX|HEN>/<COD_Juego>/<EBOOT|SPRX>/` está preparado para los builds finales. Sus 18 carpetas de destino contienen solo `.gitkeep` en Git.
 `COD_Mw2/` se retiró a propósito en `c511ae1`.
 
 ---
@@ -51,7 +47,7 @@ Herramientas: **MagicKey** (§6, propia: descifra y firma para las 3 ramas) y **
 - **SO**: Windows 11 · shell **Git Bash** (sintaxis POSIX, rutas con `/`).
 - **No hay Python** (el alias de `python` abre la Microsoft Store). Tampoco `strings`.
   Disponibles: `git`, `xxd`, `md5sum`, `file`, `find`, `head`, `od`, `cmp`, `powershell`.
-- **Rutas con espacios, `+` y paréntesis** (`Base 1 (Eternal)/EBOOT/HEN + XUID`) → **siempre entre comillas**.
+- **Rutas con espacios, `+` y paréntesis** (`COD_Mw3/Base 1 (Eternal)/EBOOT/`) → **siempre entre comillas**.
 - `core.autocrlf=true` · `.gitattributes` fuerza **CRLF en `*.cmd`/`*.bat`** y marca los binarios como `binary`.
 - Rama `main` · remoto `origin` = `github.com/Christianlg97/Proyecto-Eboots-PS3`.
 - 👥 **Carpeta de trabajo compartida**: la raíz del proyecto está en Google Drive (*Nube Comunitaria*) y
@@ -70,207 +66,140 @@ Herramientas: **MagicKey** (§6, propia: descifra y firma para las 3 ramas) y **
 Proyecto Eboots PS3/
 ├── AGENTS.md · CLAUDE.md · GEMINI.md · .github/copilot-instructions.md   ← mapa IA + punteros
 ├── README.md · .gitignore · .gitattributes · Fix_desktop_ini(commits).cmd
-├── EternalEngineMW3Crack.rar      (7.4 MB · no inspeccionado · única copia; la de la base Eternal se eliminó)
+├── 8 scripts .ps1 de análisis local de ELF/PRX (§7)
 │
 ├── COD_Mw3/
 │   ├── Base 1 (Eternal)/
-│   │   ├── EBOOT/
-│   │   │   ├── DEX/BLES/EBOOT.BIN           🟠 ⚠ idéntico a BLUS30838 (EBOOT multirregión)
-│   │   │   ├── DEX/BLUS30838/EBOOT.BIN      🟠
-│   │   │   ├── HEN/EBOOT/EBOOT.BIN          🟡 ⚠ lleva una subcarpeta EBOOT/ extra
-│   │   │   └── HEN + XUID/EBOOT.BIN         🟡 ⚠ hoy idéntico al de HEN
-│   │   └── SPRX/
-│   │       ├── DEX/MW3Eternal.sprx                          menú
-│   │       ├── HEN/EternalPaste.sprx · EternalMW3.sprx      cargador → menú
-│   │       └── HEN + XUID/EternalPaste.sprx · EternalMW3.sprx   ⚠ hoy idénticos a los de HEN
-│   └── Base 2 (Synergy)/
-│       ├── EBOOT/CEX-HEN/EBOOT.BIN          🟢🟡 retail: sirve para CEX y HEN
-│       ├── EBOOT/DEX/EBOOT.BIN              🟠
-│       └── SPRX/MW3_Synergy.sprx            menú (común a todas las variantes)
+│   │   ├── EBOOT/EBOOT.BIN               🟠 DEX multirregión
+│   │   └── SPRX/MW3Eternal.sprx          🟢 retail
+│   ├── Base 2 (Synergy)/
+│   │   ├── EBOOT/DEX/EBOOT.BIN           🟠 DEX
+│   │   └── SPRX/MW3_Synergy.sprx         🟢 retail
+│   └── Eternal MW3 Free_Estable_BACKUP.rar  copia archivada
 │
 ├── COD_BlackOps/
 │   └── Base 1 (Vortex)/
-│       ├── EBOOT/CEX-HEN/EBOOT.BIN          🟢🟡 retail
-│       ├── EBOOT/DEX/EBOOT.BIN              🟠
-│       └── SPRX/Vortex/                     ← réplica de /dev_hdd0/tmp/Vortex/ (se copia tal cual)
-│           ├── Key.txt                      ⛔ 12 B · parece clave de licencia: no leer ni citar
+│       ├── EBOOT/EBOOT.BIN               🟠 DEX
+│       └── SPRX/Vortex/                  ← árbol de /dev_hdd0/tmp/Vortex/
+│           ├── Key.txt                   ⛔ posible clave de licencia, no leer ni citar
 │           └── BO1/
-│               ├── BO1.sprx                 menú
-│               ├── Background/              8 fondos .dds (512 KB c/u)
-│               ├── Configurations/BRYAN.ini configuración del menú
-│               └── Stats/                   vacía (solo .gitkeep, para que git conserve la carpeta)
+│               ├── BO1.sprx              🟢 retail
+│               ├── Background/           8 fondos .dds
+│               ├── Configurations/BRYAN.ini
+│               └── Stats/                solo .gitkeep
 │
-├── COD_Ghost/                     (nomenclatura antigua: variantes en minúsculas, SPRX sin variante)
+├── COD_Ghost/
 │   ├── Base 1 (Eternal)/
-│   │   ├── EBOOT/cex/EBOOT.BIN · EBOOT/dex/EBOOT.BIN
-│   │   └── SPRX/Ghosts_Eternal.sprx           cargador (sin rutas legibles)
-│   │       SPRX/Ghosts_Eternal_original.sprx  menú
+│   │   ├── EBOOT/EBOOT.BIN               🟠 DEX
+│   │   └── SPRX/                         Ghosts_Eternal.sprx · Ghosts_Eternal_original.sprx
 │   └── Base 2 (Synergy)/
-│       ├── EBOOT/cex/EBOOT.BIN · EBOOT/dex/EBOOT.BIN
-│       └── SPRX/Ghosts_Synergy.sprx           cargador → Synergy_original.sprx
-│           SPRX/Synergy_original.sprx         menú (¡se ejecuta, no es solo copia!)
+│       ├── EBOOT/EBOOT.BIN               🟠 DEX
+│       └── SPRX/                         Ghosts_Synergy.sprx → Synergy_original.sprx
 │
-├── Release/                       (todo vacío · .gitkeep)
-│   ├── CEX/ ─ COD_BlackOps/{EBOOT,SPRX} · COD_Ghost/{…} · COD_Mw3/{…}
-│   ├── DEX/ ─ COD_BlackOps/{EBOOT,SPRX} · COD_Ghost/{…} · COD_Mw3/{…}
-│   └── HEN/ ─ COD_BlackOps/{EBOOT,SPRX} · COD_Ghost/{…} · COD_Mw3/{…}
+├── Release/                             (solo .gitkeep)
+│   └── {CEX,DEX,HEN}/{COD_BlackOps,COD_Ghost,COD_Mw3}/{EBOOT,SPRX}/
 │
 └── Tool/
-    ├── MagicKey/                  🔑 motor propio → §6
-    │   ├── MagicKey.cmd           menú (1-8) o sin menú: MagicKey.cmd 1|2|3|4|8 · CRLF obligatorio
-    │   ├── engine/                scetool · zlib1.dll · unfself · make_fself · data/{keys,ldr_curves,vsh_curves}
-    │   ├── input/Eboot/{DEX,CEX,HEN}/   EBOOT firmado → aquí aparece <nombre>.ELF editable
-    │   ├── input/SPRX/{DEX,CEX,HEN}/    SPRX firmado  → aquí aparece <nombre>.prx editable
-    │   └── output/{DEX,CEX,HEN}/{EBOOT,SPRX}/   salidas firmadas (contenido ignorado por git)
+    ├── MagicKey/                         🔑 motor propio → §6
+    │   ├── MagicKey.cmd                   menú [0–8] · modos sin menú 1, 2, 3, 4 y 8 · CRLF
+    │   ├── engine/                        scetool · zlib1.dll · unfself · make_fself · data/
+    │   ├── input/Eboot/{DEX,CEX,HEN}/      EBOOT firmado → <nombre>.ELF editable
+    │   ├── input/SPRX/{DEX,CEX,HEN}/       SPRX firmado → <nombre>.prx editable
+    │   └── output/{DEX,CEX,HEN}/{EBOOT,SPRX}/
     │
-    └── TrueAncestor SELF Resigner/   (v1.98)
-        ├── resigner.exe       menú de consola INTERACTIVO (no ejecutar sin pedirlo)
-        ├── history.txt        changelog v1.0 → v1.98
-        ├── data/              keys (INI scetool) · ldr_curves · vsh_curves  ⛔ NO LEER (scetool los usa)
-        ├── tool/              scetool · unfself · make_fself · make_fself_npdrm · FixELF
-        │                      Rtlen · klic_bruteforcer · sfk · msvcr100.dll · zlib1.dll · klics.txt
-        ├── raps/ · self/      .rap · entrada por lotes de SELF/SPRX (vacíos)
-        └── temp/              intermedios (ignorado por git)
+    └── TrueAncestor SELF Resigner/       (v1.98)
+        ├── resigner.exe                  menú interactivo (no ejecutar sin pedirlo)
+        ├── history.txt                   changelog v1.0 → v1.98
+        ├── data/                         claves y curvas de scetool
+        ├── tool/                         ejecutables y dependencias del resigner
+        └── raps/ · self/ · temp/          licencias · entrada por lotes · intermedios
 ```
 
-**Convenciones de nombres** (respeta mayúsculas, espacios y `+` exactos en scripts):
+**Rutas de trabajo** (respeta mayúsculas, espacios y paréntesis en scripts):
 
 | Ámbito | Patrón | Ejemplo |
 |---|---|---|
 | Base | `COD_<Juego>/Base N (<Menú>)` · **N se numera por juego** | `COD_BlackOps/Base 1 (Vortex)` |
-| EBOOT | `EBOOT/<VARIANTE>/EBOOT.BIN` | `EBOOT/CEX-HEN/EBOOT.BIN` · `EBOOT/HEN + XUID/EBOOT.BIN` |
-| EBOOT por región | `EBOOT/<VARIANTE>/<TitleID>/EBOOT.BIN` (opcional) | `EBOOT/DEX/BLUS30838/EBOOT.BIN` |
-| SPRX distintos por variante | `SPRX/<VARIANTE>/*.sprx` | `SPRX/HEN/EternalPaste.sprx` |
-| SPRX común | `SPRX/*.sprx`, o el árbol que va en `/dev_hdd0/tmp/` | `SPRX/MW3_Synergy.sprx` · `SPRX/Vortex/BO1/BO1.sprx` |
-| Variantes | `DEX` · `CEX` · `HEN` · `CEX-HEN` · `HEN + XUID` (Ghosts: `cex` · `dex`) | — |
+| EBOOT DEX | `EBOOT/EBOOT.BIN` en cuatro bases | `COD_Ghost/Base 2 (Synergy)/EBOOT/EBOOT.BIN` |
+| EBOOT DEX de MW3 Synergy | `EBOOT/DEX/EBOOT.BIN` | `COD_Mw3/Base 2 (Synergy)/EBOOT/DEX/EBOOT.BIN` |
+| SPRX | `SPRX/*.sprx` o el árbol que va en `/dev_hdd0/tmp/` | `SPRX/MW3_Synergy.sprx` · `SPRX/Vortex/BO1/BO1.sprx` |
+| Nuevas variantes por plataforma | `EBOOT/<VARIANTE>/EBOOT.BIN` y `SPRX/<VARIANTE>/` si cambian los módulos | `EBOOT/HEN/EBOOT.BIN` |
 | Release | `Release/<CEX\|DEX\|HEN>/<COD_Juego>/<EBOOT\|SPRX>/` | `Release/HEN/COD_Mw3/SPRX/` |
 
-⚠ Inconsistencias actuales (no corregir sin confirmarlo con el usuario): `EBOOT/HEN/EBOOT/EBOOT.BIN` tiene una
-subcarpeta `EBOOT/` de más frente a `EBOOT/HEN + XUID/EBOOT.BIN`; Ghosts usa `cex`/`dex` en minúsculas.
+El EBOOT de MW3 Synergy conserva su subcarpeta `DEX/`. Consulta el inventario antes de construir rutas automáticamente.
 
 ---
 
 ## 4 · Inventario de binarios
 
-Todos empiezan por `SCE\0` (`53434500`) → **SELF firmados**, tipo APP (disco), **sin cabecera NPDRM**.
-Auth ID en todos: `0x1010000001000003`.
-**Firma** = *key revision* del header SCE (offset `0x08`): `0x8000` = debug/FSELF (DEX) · `0x0004` = retail (CEX/HEN).
+Los cinco EBOOT y los siete SPRX son SELF de tipo APP. La cabecera empieza por `SCE\0` (`53434500`).
+La *key revision* (offset `0x08`) es `0x8000` para los EBOOT DEX y `0x0004` para los SPRX retail.
+El Auth ID registrado para estos binarios es `0x1010000001000003`.
 
-| Juego | Base | Archivo (relativo a la base) | Tamaño | Firma | md5 (8) |
+| Juego | Base | Archivo relativo a la base | Bytes | Firma | MD5 (8) |
 |---|---|---|---:|---|---|
-| MW3 | `Base 1 (Eternal)` | `EBOOT/DEX/BLES/EBOOT.BIN` | 7.2 MB | 0x8000 debug | `cd40f3d7` |
-| MW3 | `Base 1 (Eternal)` | `EBOOT/DEX/BLUS30838/EBOOT.BIN` | 7.2 MB | 0x8000 debug | `cd40f3d7` |
-| MW3 | `Base 1 (Eternal)` | `EBOOT/HEN/EBOOT/EBOOT.BIN` | 7.2 MB | 0x0004 retail | `e886099a` |
-| MW3 | `Base 1 (Eternal)` | `EBOOT/HEN + XUID/EBOOT.BIN` | 7.2 MB | 0x0004 retail | `e886099a` |
-| MW3 | `Base 1 (Eternal)` | `SPRX/DEX/MW3Eternal.sprx` | 156 KB | 0x0004 retail | `473d5caf` |
-| MW3 | `Base 1 (Eternal)` | `SPRX/HEN/EternalMW3.sprx` | 191 KB | 0x0004 retail | `88167028` |
-| MW3 | `Base 1 (Eternal)` | `SPRX/HEN/EternalPaste.sprx` | 4 KB | 0x0004 retail | `107d36cf` |
-| MW3 | `Base 1 (Eternal)` | `SPRX/HEN + XUID/EternalMW3.sprx` | 191 KB | 0x0004 retail | `88167028` |
-| MW3 | `Base 1 (Eternal)` | `SPRX/HEN + XUID/EternalPaste.sprx` | 4 KB | 0x0004 retail | `107d36cf` |
-| MW3 | `Base 2 (Synergy)` | `EBOOT/CEX-HEN/EBOOT.BIN` | 3.7 MB | 0x0004 retail | `4bb6df2a` |
-| MW3 | `Base 2 (Synergy)` | `EBOOT/DEX/EBOOT.BIN` | 7.2 MB | 0x8000 debug | `21cd3aed` |
-| MW3 | `Base 2 (Synergy)` | `SPRX/MW3_Synergy.sprx` | 146 KB | 0x0004 retail | `7de2a37a` |
-| Black Ops | `Base 1 (Vortex)` | `EBOOT/CEX-HEN/EBOOT.BIN` | 6.5 MB | 0x0004 retail | `2a7ee627` |
-| Black Ops | `Base 1 (Vortex)` | `EBOOT/DEX/EBOOT.BIN` | 11.4 MB | 0x8000 debug | `b0792a0a` |
-| Black Ops | `Base 1 (Vortex)` | `SPRX/Vortex/BO1/BO1.sprx` | 462 KB | 0x0004 retail | `ac500399` |
-| Ghosts | `Base 1 (Eternal)` | `EBOOT/cex/EBOOT.BIN` | 5.9 MB | 0x0004 retail | `ede96b5d` |
-| Ghosts | `Base 1 (Eternal)` | `EBOOT/dex/EBOOT.BIN` | 11.2 MB | 0x8000 debug | `eac0d8b4` |
-| Ghosts | `Base 1 (Eternal)` | `SPRX/Ghosts_Eternal.sprx` | 20 KB | 0x0004 retail | `04e86cbb` |
-| Ghosts | `Base 1 (Eternal)` | `SPRX/Ghosts_Eternal_original.sprx` | 165 KB | 0x0004 retail | `f8f4de84` |
-| Ghosts | `Base 2 (Synergy)` | `EBOOT/cex/EBOOT.BIN` | 5.9 MB | 0x0004 retail | `f5b8e49e` |
-| Ghosts | `Base 2 (Synergy)` | `EBOOT/dex/EBOOT.BIN` | 11.2 MB | 0x8000 debug | `c431cf24` |
-| Ghosts | `Base 2 (Synergy)` | `SPRX/Ghosts_Synergy.sprx` | 6 KB | 0x0004 retail | `0e054b27` |
-| Ghosts | `Base 2 (Synergy)` | `SPRX/Synergy_original.sprx` | 221 KB | 0x0004 retail | `82eb06b4` |
+| MW3 | `Base 1 (Eternal)` | `EBOOT/EBOOT.BIN` | 7 580 632 | `0x8000` debug | `cd40f3d7` |
+| MW3 | `Base 1 (Eternal)` | `SPRX/MW3Eternal.sprx` | 160 120 | `0x0004` retail | `473d5caf` |
+| MW3 | `Base 2 (Synergy)` | `EBOOT/DEX/EBOOT.BIN` | 7 580 632 | `0x8000` debug | `21cd3aed` |
+| MW3 | `Base 2 (Synergy)` | `SPRX/MW3_Synergy.sprx` | 149 232 | `0x0004` retail | `7de2a37a` |
+| Black Ops | `Base 1 (Vortex)` | `EBOOT/EBOOT.BIN` | 11 908 448 | `0x8000` debug | `b0792a0a` |
+| Black Ops | `Base 1 (Vortex)` | `SPRX/Vortex/BO1/BO1.sprx` | 472 624 | `0x0004` retail | `ac500399` |
+| Ghosts | `Base 1 (Eternal)` | `EBOOT/EBOOT.BIN` | 11 777 080 | `0x8000` debug | `eac0d8b4` |
+| Ghosts | `Base 1 (Eternal)` | `SPRX/Ghosts_Eternal.sprx` | 20 896 | `0x0004` retail | `04e86cbb` |
+| Ghosts | `Base 1 (Eternal)` | `SPRX/Ghosts_Eternal_original.sprx` | 168 928 | `0x0004` retail | `f8f4de84` |
+| Ghosts | `Base 2 (Synergy)` | `EBOOT/EBOOT.BIN` | 11 777 080 | `0x8000` debug | `c431cf24` |
+| Ghosts | `Base 2 (Synergy)` | `SPRX/Ghosts_Synergy.sprx` | 6 161 | `0x0004` retail | `0e054b27` |
+| Ghosts | `Base 2 (Synergy)` | `SPRX/Synergy_original.sprx` | 226 320 | `0x0004` retail | `82eb06b4` |
 
-Otros binarios:
-- `EternalEngineMW3Crack.rar` (raíz) · 7.4 MB · `7d79cdb2`.
-- Black Ops Vortex: `SPRX/Vortex/BO1/Background/*.dds` (8 × 524 416 B) · `Configurations/BRYAN.ini` (6.7 KB) · `Key.txt` (12 B).
-- El motor de MagicKey (`Tool/MagicKey/engine/`) es **copia exacta** (mismo md5) de los archivos de TrueAncestor.
+- **Archivo de respaldo** `COD_Mw3/Eternal MW3 Free_Estable_BACKUP.rar` · 9 359 971 B · MD5 `f8cd42ad` · contenido sin inspeccionar.
+- **Datos de Vortex** · ocho fondos `.dds` de 524 416 B, `Configurations/BRYAN.ini`, `Stats/.gitkeep` y `Key.txt`. Consulta las reglas de §11 antes de manipular las claves.
+- **Motor de MagicKey** · `engine/` incluye sus propias copias de las dependencias de TrueAncestor.
 
-### 4.1 · Cadena de carga en la consola (verificada descifrando cada binario)
+### 4.1 · Cadena de carga en la consola
 
-Todas las rutas son relativas a **`/dev_hdd0/tmp/`**. 🔗 = cargador (SPRX pequeño que carga el menú real).
+Las rutas son relativas a **`/dev_hdd0/tmp/`**. 🔗 indica un cargador.
+Las cadenas proceden del análisis previo de los mismos binarios. Los archivos actuales se identificaron por MD5 y por sus objetos de Git.
 
-| Juego | Base · variantes | El EBOOT carga | → que carga | Datos del menú |
+| Juego | Base DEX | El EBOOT carga | Segundo SPRX | Datos del menú |
 |---|---|---|---|---|
-| MW3 | `Base 1 (Eternal)` · DEX (BLES, BLUS30838) | `MW3Eternal.sprx` | — | `Eternal_Engine/MW3/` |
-| MW3 | `Base 1 (Eternal)` · HEN, HEN + XUID | `EternalPaste.sprx` 🔗 | `EternalMW3.sprx` | `Eternal_Engine/MW3/` |
-| MW3 | `Base 2 (Synergy)` · DEX, CEX-HEN | `MW3_Synergy.sprx` | — | `Synergy_Framework/MW3/` |
-| Black Ops | `Base 1 (Vortex)` · DEX, CEX-HEN | `Vortex/BO1/BO1.sprx` | — | ❓ rutas ocultas en el SPRX; el repo trae `Vortex/` completo |
-| Ghosts | `Base 1 (Eternal)` · cex, dex | `Ghosts_Eternal.sprx` 🔗 | ❓ sin rutas legibles | `Eternal_Engine/Ghosts/` (según `_original`) |
-| Ghosts | `Base 2 (Synergy)` · cex, dex | `Ghosts_Synergy.sprx` 🔗 | `Synergy_original.sprx` | `Synergy_Framework/Ghosts/` |
+| MW3 | `Base 1 (Eternal)` | `MW3Eternal.sprx` | — | `Eternal_Engine/MW3/` |
+| MW3 | `Base 2 (Synergy)` | `MW3_Synergy.sprx` | — | `Synergy_Framework/MW3/` |
+| Black Ops | `Base 1 (Vortex)` | `Vortex/BO1/BO1.sprx` | — | árbol `Vortex/` |
+| Ghosts | `Base 1 (Eternal)` | `Ghosts_Eternal.sprx` 🔗 | Carga de `Ghosts_Eternal_original.sprx` por confirmar | `Eternal_Engine/Ghosts/` (según `_original`) |
+| Ghosts | `Base 2 (Synergy)` | `Ghosts_Synergy.sprx` 🔗 | `Synergy_original.sprx` | `Synergy_Framework/Ghosts/` |
 
-➡ Para instalar hay que copiar a `/dev_hdd0/tmp/` **todos los SPRX de la cadena** (y en Vortex, la carpeta `Vortex/` entera).
+Copia todos los SPRX de la cadena a `/dev_hdd0/tmp/` y conserva el árbol `Vortex/BO1/` para Vortex.
+Incluye ambos SPRX de Ghosts Eternal al preparar un paquete de esa base. El cargador carece de rutas legibles y su segunda etapa sigue pendiente de confirmar.
 
-### 4.2 · Hallazgos verificados
+### 4.2 · Hallazgos sobre los binarios y antecedentes
 
-- **Mismo ELF entre variantes**: descifrados (`scetool -d` retail, `unfself` DEX), estos pares son **idénticos byte a byte**:
-  MW3 Synergy `CEX-HEN` = `DEX` · Black Ops Vortex `CEX-HEN` = `DEX` (11 906 144 B) · Ghosts Eternal `cex` = `dex` · Ghosts Synergy `cex` = `dex`.
-- **MW3 Eternal `HEN + XUID` = `HEN`**: hoy el EBOOT y los dos SPRX tienen **el mismo md5** que los de `HEN`.
-- **MW3 Eternal HEN vs DEX**: mismo ELF (7 578 328 B) con **157 bytes distintos**, todos intencionados:
-  1. Puntero de carga del SPRX (`0x3EFAEF`: `ori r3,r3,0xF7D5` → `0xF7FE`) → apunta a `EternalPaste.sprx`.
-  2. Cadenas de ruta: queda además `/dev_hdd0/tmp/Paradox/CE_MW3.sprx`, **sin ninguna referencia** (resto muerto).
-  3. Dvar renombrado: `cg_drawMantleHint` → `scr_game_suicidepointloss`.
-  4. Marca del generador: `M.W.3 E.B.O.O.T B.U.I.L.D.E.R - i.M.C.S.x` → se generó con *MW3 EBOOT Builder* (iMCSx).
-- **EBOOT multirregión**: MW3 contiene `BLUS30838`, `BLES01428`–`BLES01434`, `BLJM60404`, `BLJM60422`;
-  Black Ops contiene `BLUS30591`, `BLES01031`–`BLES01035`, `BLES01105`, `BLJM60286`, `BLJM60287`.
-- **MW3 DEX Eternal vs Synergy**: mismo EBOOT de base; solo difieren la cabecera SCE y el nombre del SPRX.
-- **Ghosts Synergy (`cex` y `dex`)**: conserva la cadena `Ghosts_Eternal.sprx` sin uso; el puntero se redirigió a
-  `Ghosts_Synergy.sprx` (1 byte en `0x6D46F7`: `0xB755` → `0xB77E`).
-- **`*_original.sprx`**: `Synergy_original.sprx` **es el menú que se ejecuta** (lo carga `Ghosts_Synergy.sprx`).
-  `Ghosts_Eternal.sprx` no contiene rutas en claro → no se sabe si carga `Ghosts_Eternal_original.sprx`.
-- **`BO1.sprx`** (Vortex) no contiene ninguna ruta ni nombre de archivo en claro (los oculta).
-- **Parámetros de firma reales** (leídos con `scetool -i` y reproducidos por MagicKey, §6.3): retail = key revision `04`,
-  auth `1010000001000003`, vendor `01000002`, APP, app version `0001000000000000`, fw version `0`, ctrl flags `40…02`,
-  cap flags por defecto (`0x7B`), shdrs añadidos, comprimido. Las cabeceras muestran la marca de `scetool`.
-- Los EBOOT retail comprimidos pesan menos (Synergy CEX-HEN 3.7 MB); el HEN de Eternal (7.2 MB) va sin comprimir.
+- **EBOOT multirregión**. Los de MW3 contienen `BLUS30838`, `BLES01428`–`BLES01434`, `BLJM60404`, `BLJM60422`. El de Black Ops contiene `BLUS30591`, `BLES01031`–`BLES01035`, `BLES01105`, `BLJM60286` y `BLJM60287`.
+- **MW3 Eternal**. El EBOOT actual es idéntico al de las antiguas carpetas `BLES` y `BLUS30838`. Su SPRX coincide con el DEX documentado en `b6ec93e`.
+- **MW3 DEX Eternal y Synergy**. Comparten EBOOT de base. Difieren en la cabecera SCE y el SPRX que cargan.
+- **Ghosts Synergy**. El EBOOT apunta a `Ghosts_Synergy.sprx`. La cadena `Ghosts_Eternal.sprx` permanece en el ELF sin uso.
+- **Comparaciones históricas**. Los antiguos EBOOT retail de MW3 Synergy, Black Ops Vortex y ambas bases de Ghosts descifraban al mismo ELF que los DEX respectivos. MW3 Eternal HEN tenía un ELF distinto que cargaba `EternalPaste.sprx` → `EternalMW3.sprx`. Las variantes históricas `HEN` y `HEN + XUID` eran idénticas entre sí. El inventario y los resultados de esa etapa están en `8bcf10f:AGENTS.md`.
 
 ---
 
-## 5 · 🟡 Rama HEN (variantes para PS3HEN)
+## 5 · 🟡 Preparar una variante HEN
 
-**HEN** (PS3HEN) habilita homebrew en consolas retail **sin CFW**. En este repo, todo lo destinado a HEN lleva
-**firma retail `0x0004`** (EBOOT y SPRX). Un EBOOT `0x8000` (DEX/Rebug) **no** es válido para HEN.
-Un EBOOT HEN es **el mismo EBOOT que el DEX, re-firmado en retail** (§1, regla verificada).
-La variante HEN vive **dentro de su base**: `EBOOT/HEN/` (o `EBOOT/CEX-HEN/` si el mismo EBOOT sirve para CEX) y, si sus SPRX cambian, `SPRX/HEN/`.
+Las bases actuales aportan el **EBOOT DEX `0x8000`** y los SPRX **retail `0x0004`**. Para PS3HEN, prepara un EBOOT
+retail con MagicKey. La verificación de MagicKey comprueba el contenido del ejecutable. La compatibilidad se confirma en una consola con PS3HEN.
 
-**Estado actual**
+1. Copia el EBOOT de la base a `Tool/MagicKey/input/Eboot/DEX/`.
+2. Usa **[3] Convertir** para generar `output/HEN/EBOOT/EBOOT.BIN` con el mismo ELF si partes de un espacio de trabajo sin editables previos. Si la variante requiere otro cargador, usa **[1] Descifrar**, edita el ELF y usa **[2] Firmar**.
+3. Reúne los SPRX retail de la cadena (§4.1). Para regenerarlos, usa **[3]** o **[1] + [2]** con esos módulos. **[8] Invertir** convierte los SPRX retail a debug `0x8000`, exclusivo de DEX.
+4. Revisa con **[4] Estado** que el EBOOT y los SPRX que vas a distribuir indiquen `0004`. Prueba la cadena completa en una consola HEN.
+5. Guarda la nueva variante en la base según §3 y copia el paquete a `Release/HEN/<COD_Juego>/{EBOOT,SPRX}/`. Registra en el mismo commit las rutas, las firmas, la cadena y el resultado de la prueba (§12).
 
-| Juego | Menú | Variante HEN | EBOOT | SPRX a copiar en `/dev_hdd0/tmp/` | `Release/HEN/` |
-|---|---|---|---|---|---|
-| MW3 | Eternal | ✅ `HEN` · `HEN + XUID` | `EBOOT/HEN/EBOOT/` · `EBOOT/HEN + XUID/` | `EternalPaste.sprx` + `EternalMW3.sprx` | vacío |
-| MW3 | Synergy | ✅ `CEX-HEN` | `EBOOT/CEX-HEN/` | `MW3_Synergy.sprx` | vacío |
-| Black Ops | Vortex | ✅ `CEX-HEN` | `EBOOT/CEX-HEN/` | carpeta `Vortex/` completa | vacío |
-| Ghosts | Eternal | ⏳ pendiente | candidato: `EBOOT/cex/` | `Ghosts_Eternal.sprx` (+ `_original`, cadena ❓) | vacío |
-| Ghosts | Synergy | ⏳ pendiente | candidato: `EBOOT/cex/` | `Ghosts_Synergy.sprx` + `Synergy_original.sprx` | vacío |
-
-Los candidatos de Ghosts son el mismo ELF que su `dex`, firmado en retail (igual que los `CEX-HEN` de MW3 Synergy y Vortex).
-Están **sin probar en consola HEN**.
-
-**Cómo obtener un EBOOT HEN a partir del DEX** (con MagicKey, §6)
-
-1. Copia el EBOOT DEX (`0x8000`) a `Tool/MagicKey/input/Eboot/DEX/` y sus SPRX a `input/SPRX/<rama>/`.
-2. **Sin cambios de código** → opción **[3] Convertir**.
-   **Si el menú HEN carga otro SPRX** (como Eternal → `EternalPaste.sprx`) → **[1]**, parchea la ruta/puntero en el `.ELF`, y **[2]**.
-   ⚠ **No uses [8] Invertir con los SPRX** para HEN: son retail y los pasaría a debug `8000` (solo DEX).
-3. Toma `output/HEN/EBOOT/EBOOT.BIN` y `output/HEN/SPRX/*.sprx` (MagicKey ya verifica firma `0004` y ELF idéntico)
-   y guárdalos en la base: `COD_<Juego>/Base N (<Menú>)/EBOOT/HEN/` y `SPRX/HEN/`.
-
-**Checklist para una nueva release HEN**
-
-1. **Variante**: `COD_<Juego>/Base N (<Menú>)/EBOOT/HEN/EBOOT.BIN` (o `CEX-HEN/`) y, si cambian, `SPRX/HEN/*.sprx` (convención §3).
-2. **Firmas**: EBOOT y cada `.sprx` → `0004` (MagicKey [4] Estado, o `xxd -s 8 -l 2 -p "<archivo>"`).
-3. **Cadena de carga**: confirma qué SPRX carga el EBOOT y si ese SPRX carga otro (§9) → anótalo en §4.1.
-4. **Publicar**: copiar a `Release/HEN/COD_<Juego>/EBOOT/` y `Release/HEN/COD_<Juego>/SPRX/` (todos los SPRX de la cadena).
-5. **Documentar en el mismo commit**: §1, §3, §4, §4.1 y §5 de este archivo · README (Contenido, Cadena de carga, Rama HEN, Estructura).
-6. **Commit** con la convención del equipo (§2).
+La salida CEX de MagicKey es idéntica a la salida HEN. Usa `Release/CEX/` para un paquete validado en CEX.
 
 ---
 
 ## 6 · 🔑 MagicKey (descifrar / editar / firmar para DEX · CEX · HEN)
 
 Motor propio en `Tool/MagicKey/`. Autocontenido: su `engine/` lleva todo lo necesario (no depende de TrueAncestor).
-Trabaja solo dentro de su carpeta (`input/` → `output/`): **no lee ni escribe en las bases `COD_*`**; copiar a/desde ellas es manual.
+Lee y genera archivos de trabajo en `input/` y `output/`. Usa `%TEMP%\MagicKey_verify` para verificar. Las copias desde las bases y hacia `Release/` son manuales.
 
 ### 6.1 · Uso
 
@@ -278,19 +207,17 @@ Trabaja solo dentro de su carpeta (`input/` → `output/`): **no lee ni escribe 
 |---|---|---|
 | **[1] Descifrar** | Cada `input/Eboot/<T>/*.BIN` → `<nombre>.ELF` y cada `input/SPRX/<T>/*.sprx` → `<nombre>.prx`, **junto al original** | `MagicKey.cmd 1` |
 | **[2] Firmar** | Cada `.ELF`/`.prx` de `input/` → `output/{DEX,CEX,HEN}/{EBOOT,SPRX}/<nombre>.BIN\|.sprx` y **verifica** cada salida | `MagicKey.cmd 2` |
-| **[3] Convertir** | [1] + [2] sin editar (p. ej. DEX → CEX/HEN) | `MagicKey.cmd 3` |
+| **[3] Convertir** | Ejecuta [1] y [2] en secuencia. Firma también los editables que ya existan. | `MagicKey.cmd 3` |
 | **[4] Estado** | Lista `input/` y `output/` con la firma detectada de cada archivo | `MagicKey.cmd 4` |
 | **[8] Invertir** | Cada `*.BIN`/`*.sprx` **firmado** de `input/` → **firma contraria**: retail `0004` → FSELF `8000` en `output/DEX/{EBOOT,SPRX}/` (**SPRX incluidos**) · debug `8000` → retail `0004` en `output/CEX/` y `output/HEN/`. Firma el `.ELF`/`.prx` de [1] si existe (con ediciones); si no, descifra a `%TEMP%`. Verifica como [2] | `MagicKey.cmd 8` |
-| [5] Carpeta · [6] Limpiar · [7] Ayuda | Explorador · vaciar `output` / borrar editables (con confirmación) · ayuda | solo menú |
+| [5] Carpeta · [6] Limpiar · [7] Ayuda | Abre el Explorador, permite vaciar `output` o borrar editables, y muestra la ayuda. [6] confirma el borrado de editables. | solo menú |
 
-- `<T>` = rama de origen (`DEX`, `CEX`, `HEN`; un `CEX-HEN` o `HEN + XUID` va en `CEX` o `HEN`). La carpeta es orientativa:
-  MagicKey **detecta la firma real** (bytes `0x00` y `0x08`) y, si no coincide, avisa y usa el método correcto.
+- `<T>` es la plataforma de origen (`DEX`, `CEX`, `HEN`). Para las bases actuales, agrupa el EBOOT y sus SPRX en `DEX`. MagicKey distingue el FSELF `8000` del SELF retail por la cabecera. Un SPRX retail de una base DEX puede generar el aviso de firma esperada y se procesa como retail.
 - `input/SPRX/<T>/` solo procesa `*.sprx` sueltos (no subcarpetas): para Vortex copia `BO1.sprx` y vuelve a colocarlo en `Vortex/BO1/`.
 - Descifrado: `8000` → `unfself` · `0004`/retail → `scetool -d` · ya ELF → se copia. NPDRM (PSN) no soportado → TrueAncestor.
-- Si el `.ELF`/`.prx` ya existe, el menú pregunta antes de sobrescribir; **el modo sin menú nunca sobrescribe** (lo omite).
-- Verificación de [2] y [8]: cada salida se descifra a `%TEMP%\MagicKey_verify` y se compara con `fc /b` contra el ELF/PRX de origen;
-  además se comprueba la key revision. Resultado `verificado` o `FALLO` por rama.
-- [8] no escribe nunca en `input/`. Avisa si dos entradas acaban en la misma salida en una pasada (p. ej. dos `EBOOT.BIN` retail → `output/DEX/EBOOT/EBOOT.BIN`).
+- [1] pregunta antes de sobrescribir un `.ELF` o `.prx` existente en el menú interactivo. En modo sin menú conserva ese editable. [3] puede firmarlo en el segundo paso.
+- Verificación de [2] y [8]. MagicKey comprueba el tipo de firma (DEX o retail), descifra la salida a `%TEMP%\MagicKey_verify` y compara el ELF/PRX con el original mediante `fc /b`. Para HEN comprueba que la copia coincide con la salida CEX. Muestra `verificado` o `FALLO` por plataforma.
+- [2] y [8] pueden sobrescribir un archivo de `output/` con el mismo nombre. Procesa una base por pasada si los EBOOT se llaman `EBOOT.BIN`. En [8], MagicKey avisa si dos entradas coinciden en la misma ruta de salida durante esa pasada.
 - [2] y [8] comparten las subrutinas de firma `:sign_retail` (CEX + HEN) y `:sign_debug` (FSELF `8000`).
 - El contenido de `input/` y `output/` está **ignorado por git** (solo se versionan las carpetas con `.gitkeep`).
 
@@ -300,12 +227,11 @@ Trabaja solo dentro de su carpeta (`input/` → `output/`): **no lee ni escribe 
 |---|---|---|
 | 🟠 DEX | FSELF `8000` (`make_fself -u`) · mismo tamaño que los DEX del repo | retail `0004` (como todos los SPRX del repo) · con **[8]**: FSELF `8000` |
 | 🟢 CEX | retail `0004` comprimido (`scetool`) | retail `0004` |
-| 🟡 HEN | **mismo archivo que CEX** (como los `CEX-HEN` de MW3 Synergy y Vortex) | retail `0004` |
+| 🟡 HEN | **mismo archivo que CEX** | retail `0004` |
 
-Validado con binarios reales: DEX→CEX de MW3 Synergy da **el mismo tamaño** (3 911 248 B) que el `CEX-HEN` original y
-descifra al **mismo ELF**. En Ghosts el CEX sale ~1.4 KB más pequeño que el original (otra compresión), con ELF idéntico.
+En las pruebas anteriores a la reestructuración, la conversión DEX→CEX de MW3 Synergy dio **el mismo tamaño** (3 911 248 B) que el antiguo `CEX-HEN` y descifró al **mismo ELF**. En Ghosts, la prueba CEX produjo un archivo unos 1,4 KB más pequeño que el de referencia, con ELF idéntico.
 
-Validación de [8]: MW3 Synergy `CEX-HEN` → debug da **el mismo tamaño** (7 580 632 B) que el `DEX` del repo y el mismo ELF;
+Pruebas históricas de [8]: MW3 Synergy `CEX-HEN` → debug da **el mismo tamaño** (7 580 632 B) que el `DEX` del repo y el mismo ELF;
 la cabecera SCE (< `0x900`) difiere en ~630 B porque `make_fself` mete claves aleatorias. Ghosts Synergy `dex` → retail
 descifra al mismo ELF que el `cex`. `make_fself -u` acepta PRX: el SPRX debug conserva auth `1010000001000003`, vendor
 `01000002` y tipo APP, y `unfself` devuelve el PRX byte a byte. **El md5 nunca coincide**: ni `make_fself` ni `scetool`
@@ -344,8 +270,10 @@ son deterministas (firmar dos veces el mismo ELF da archivos distintos). Un SPRX
 | Archivo | Contenido | Consejo |
 |---|---|---|
 | `AGENTS.md` / `README.md` | Documentación | — |
-| `Tool/MagicKey/MagicKey.cmd` | Motor MagicKey (batch, ~560 líneas) | Lee solo la subrutina que necesites (`:op_*`, `:sign_one`, `:invert_one`, `:sign_retail`, `:sign_debug`, `:sig`…) |
-| `Fix_desktop_ini(commits).cmd` | Batch: borra `desktop.ini` dentro de `.git/` y lanza `git status` | 35 líneas |
+| `Tool/MagicKey/MagicKey.cmd` | Motor MagicKey (batch) | Lee solo la subrutina que necesites (`:op_*`, `:sign_one`, `:invert_one`, `:sign_retail`, `:sign_debug`, `:sig`…) |
+| `Fix_desktop_ini(commits).cmd` | Borra `desktop.ini` dentro de `.git/` y lanza `git status` | Ejecutar según §10 |
+| `analyze_elf.ps1`, `analyze_prx.ps1`, `extract_context.ps1`, `extract_prx_strings.ps1` | Scripts locales de inspección de ELF y PRX | Trabajan con archivos descifrados |
+| `analyze_key_context.ps1`, `find_validation_code.ps1`, `search_key.ps1`, `search_prx_validation.ps1` | Scripts de investigación local versionados | Sujetos a las reglas de claves y archivos de trabajo de §11 |
 | `COD_BlackOps/.../Configurations/BRYAN.ini` | Configuración del menú Vortex | Solo si la tarea es sobre esa configuración |
 | `COD_BlackOps/.../SPRX/Vortex/Key.txt` | Parece una clave de licencia | ⛔ No leer ni copiar a ningún sitio |
 | `Tool/TrueAncestor SELF Resigner/history.txt` | Changelog del resigner (v1.0 → v1.98) | Basta con las primeras ~20 líneas |
@@ -365,7 +293,7 @@ son deterministas (firmar dos veces el mismo ELF da archivos distintos). Un SPRX
 | **ELF / PRX** | EBOOT / SPRX descifrados: lo que se edita. |
 | **CEX / DEX / HEN** | Retail con CFW / consola de desarrollo o CFW Rebug en modo DEX / retail con PS3HEN (sin CFW). |
 | **CEX-HEN** | Un único EBOOT retail que sirve para CEX y para HEN. |
-| **XUID** | Identificador de jugador que usa CoD; da nombre a la variante `HEN + XUID` del menú Eternal. |
+| **XUID** | Identificador de jugador que usa CoD; da nombre a la antigua variante `HEN + XUID` del menú Eternal. |
 | **Rama / variante** | Línea por plataforma (DEX, CEX, HEN…) dentro de cada base. No es una rama de git. |
 | **BLES / BLUS / BLJM** | Prefijo de Title ID de disco: Europa / EE. UU. / Japón. |
 | **Key revision** | Campo del header SCE que indica con qué claves se firmó (`0x8000` debug, `0x0004` retail). |
@@ -373,10 +301,10 @@ son deterministas (firmar dos veces el mismo ELF da archivos distintos). Un SPRX
 
 ---
 
-## 9 · Recetas baratas (Git Bash, sin Python)
+## 9 · Consultas rápidas (Git Bash)
 
 ```bash
-f="COD_Mw3/Base 1 (Eternal)/EBOOT/HEN/EBOOT/EBOOT.BIN"
+f="COD_Mw3/Base 1 (Eternal)/EBOOT/EBOOT.BIN"
 
 xxd -l 4 -p "$f"          # 53434500 = SCE (firmado) · 7f454c46 = ELF (descifrado)
 xxd -s 8 -l 2 -p "$f"     # key revision: 8000 = debug/DEX · 0004 = retail/CEX/HEN
@@ -423,7 +351,7 @@ rm -rf "$O"
 - ✅ Entre comillas toda ruta. Respeta nombres, mayúsculas, espacios y `+` de §3.
 - ✅ `git status` antes de empezar (carpeta compartida, §2).
 - ✅ Antes de modificar un binario, verifica su md5 contra §4.
-- ✅ Nuevas variantes dentro de su base: `Base N (<Menú>)/EBOOT/<VARIANTE>/` y, si cambian, `SPRX/<VARIANTE>/`.
+- ✅ Nuevas variantes dentro de su base. Usa `Base N (<Menú>)/EBOOT/<VARIANTE>/` y, si cambian, `SPRX/<VARIANTE>/`.
 - ✅ Builds finales en `Release/<CEX|DEX|HEN>/<COD_Juego>/<EBOOT|SPRX>/`, con todos los SPRX de la cadena.
 - ✅ Descifrar/firmar: **MagicKey en modo sin menú** (`MagicKey.cmd 1|2|3|4|8`) o las recetas de §9 con salida fuera del repo.
 - ✅ Tras editar cualquier `.cmd`: reconvertir a CRLF y comprobarlo (§6.4).
@@ -446,4 +374,4 @@ Actualiza **en el mismo commit** que lo provoque:
 - Refleja también el cambio en `README.md` (misma estética: emojis, tablas, `<details>`, mermaid).
 - Si añades otro asistente de IA, crea su archivo puntero hacia `AGENTS.md` (ver `CLAUDE.md`).
 
-<sub>Última revisión del mapa: 2026-12-06 · commit base `f5c5721` + reestructuración en curso (MW3 por variantes, Black Ops) + MagicKey [8] Invertir</sub>
+<sub>Mapa revisado el 2026-12-06 sobre `2e7598a` · bases DEX y MagicKey con [8] Invertir.</sub>
