@@ -249,6 +249,13 @@ son deterministas (firmar dos veces el mismo ELF da archivos distintos). Un SPRX
   --self-ctrl-flags=4000000000000000000000000000000000000000000000000000000000000002 --encrypt "<in>" "<out>"
 ```
 
+⚠ **`--self-app-version` no es igual en todo el repo**: los SPRX de MW3 (Eternal y Synergy) son `0100000000000000`
+(**100.00**) y el resto `0001000000000000` (**01.00**). MagicKey ya no lo fija: `:detect_appver` lee el original
+firmado que quede junto al `.ELF`/`.prx` (`<nombre>.sprx` o `<nombre>.BIN`) y reutiliza su valor; si no está, usa
+`01.00`. Se puede forzar con `set MK_APPVER=<16 hex>` (y `set MK_CAPFLAGS=<64 hex>`) antes de llamar al script.
+Los `unknown_3`/`unknown_4` de los capability flags **no se replican**: en cada original traen basura distinta
+(incluso texto ASCII suelto) y lo que importa, `Flags 0x7B`, ya es el valor por defecto de `scetool`.
+
 ### 6.4 · Al editar `MagicKey.cmd` (importante para IAs)
 
 - **Debe quedar en CRLF.** Con LF, `cmd` salta a etiquetas equivocadas (`no encuentra la etiqueta`, menús que no tocan).

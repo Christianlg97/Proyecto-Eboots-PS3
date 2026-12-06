@@ -29,7 +29,15 @@ set "ENG=%MK%\engine"
 set "IN=%MK%\input"
 set "OUT=%MK%\output"
 set "TMPV=%TEMP%\MagicKey_verify"
-set "RETAIL=--sce-type=SELF --compress-data=TRUE --key-revision=04 --self-auth-id=1010000001000003 --self-vendor-id=01000002 --self-type=APP --self-app-version=0001000000000000 --self-add-shdrs=TRUE --self-ctrl-flags=4000000000000000000000000000000000000000000000000000000000000002"
+set "RETAIL=--sce-type=SELF --compress-data=TRUE --key-revision=04 --self-auth-id=1010000001000003 --self-vendor-id=01000002 --self-type=APP --self-add-shdrs=TRUE --self-ctrl-flags=4000000000000000000000000000000000000000000000000000000000000002"
+rem  app version del SELF: 0001000000000000 = 01.00 (casi todo el repo)
+rem                        0100000000000000 = 100.00 (los SPRX de MW3: Eternal y Synergy)
+rem  Se detecta leyendo el original firmado que haya junto al .ELF/.prx (:detect_appver).
+rem  Para forzarlo:  set MK_APPVER=0100000000000000   y, si hace falta, set MK_CAPFLAGS=<64 hex>
+set "APPVER_DEF=0001000000000000"
+set "APPVER=%APPVER_DEF%"
+set "CAPFLAGS="
+if defined MK_CAPFLAGS set "CAPFLAGS=--self-cap-flags=%MK_CAPFLAGS%"
 
 for /f %%a in ('echo prompt $E^| cmd') do set "ESC=%%a"
 set "cR=%ESC%[0m"
@@ -228,6 +236,7 @@ exit /b 1
 
 :sign_retail
 rem sign_retail  elf_origen  EBOOT^|SPRX  nombre   ->  O_CEX O_HEN V_CEX V_HEN
+call :detect_appver "%~1" %~2
 set "O_CEX=%OUT%\CEX\%~2\%~3"
 set "O_HEN=%OUT%\HEN\%~2\%~3"
 del /q "%O_CEX%" 2>nul
@@ -502,8 +511,22 @@ exit /b 0
 
 :sce_enc
 pushd "%ENG%"
-"%ENG%\scetool.exe" %RETAIL% --encrypt "%~1" "%~2" >nul 2>&1
+"%ENG%\scetool.exe" %RETAIL% --self-app-version=%APPVER% %CAPFLAGS% --encrypt "%~1" "%~2" >nul 2>&1
 popd
+exit /b 0
+
+:detect_appver
+rem detect_appver  elf_origen  EBOOT^|SPRX   ->  APPVER (del original firmado, si sigue al lado)
+set "APPVER=%APPVER_DEF%"
+set "REF="
+if /i "%~2"=="SPRX"  set "REF=%~dpn1.sprx"
+if /i "%~2"=="EBOOT" set "REF=%~dpn1.BIN"
+if defined REF if exist "%REF%" (
+  pushd "%ENG%"
+  "%ENG%\scetool.exe" -i "%REF%" 2>nul | findstr /C:"Version   100.00" >nul && set "APPVER=0100000000000000"
+  popd
+)
+if defined MK_APPVER set "APPVER=%MK_APPVER%"
 exit /b 0
 
 :header

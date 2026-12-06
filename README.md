@@ -233,7 +233,10 @@ Los parámetros se obtuvieron de los EBOOT y SPRX con `scetool -i`. Estas prueba
 - **[8] debug → retail**: el `dex` de Ghosts Synergy descifra al **mismo ELF** que su antiguo `cex`.
 - El md5 nunca coincide con el original: `make_fself` y `scetool` meten claves aleatorias en la cabecera (firmar dos veces el mismo ELF tampoco da el mismo archivo).
 
-Parámetros retail: key revision `04` · auth `1010000001000003` · vendor `01000002` · APP · app version `0001000000000000` · control flags `40…02` · comprimido.
+Parámetros retail: key revision `04` · auth `1010000001000003` · vendor `01000002` · APP · control flags `40…02` · comprimido.
+
+El **app version** no es igual en todo el repo: los SPRX de MW3 son `100.00` y el resto `01.00`. MagicKey lo
+detecta del original firmado que dejes junto al `.ELF`/`.prx`; para forzarlo, `set MK_APPVER=0100000000000000`.
 
 </details>
 
