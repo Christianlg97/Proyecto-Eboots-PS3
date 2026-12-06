@@ -19,3 +19,16 @@ $RECYCLE.BIN/
 # ── TrueAncestor SELF Resigner: archivos intermedios ─────────────
 Tool/TrueAncestor SELF Resigner/temp/*
 !Tool/TrueAncestor SELF Resigner/temp/.gitkeep
+
+# ── Binarios descifrados (scetool -d / unfself): nunca versionar ──
+*.elf
+*.ELF
+*.prx
+
+# ── MagicKey: archivos de trabajo (solo se versionan las carpetas) ──
+Tool/MagicKey/input/**
+!Tool/MagicKey/input/**/
+!Tool/MagicKey/input/**/.gitkeep
+Tool/MagicKey/output/**
+!Tool/MagicKey/output/**/
+!Tool/MagicKey/output/**/.gitkeep

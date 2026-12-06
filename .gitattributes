@@ -1,0 +1,11 @@
+# Scripts de Windows: siempre CRLF (cmd falla con saltos de línea LF)
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# Binarios de PS3 y herramientas: nunca tocar fin de línea ni hacer diff de texto
+*.BIN  binary
+*.bin  binary
+*.sprx binary
+*.exe  binary
+*.dll  binary
+*.rar  binary
