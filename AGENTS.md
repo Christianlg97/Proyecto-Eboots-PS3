@@ -37,7 +37,7 @@ CEX y HEN son destinos de MagicKey y de `Release/`, sin EBOOT versionados para e
 | CoD: Black Ops | `COD_BlackOps/` | `Base 1 (Vortex)` |
 
 Herramientas: **MagicKey** (§6, propia: descifra y firma para las 3 ramas) y **TrueAncestor SELF Resigner v1.98** (original, interactivo).
-`Release/` guarda los paquetes terminados, **una carpeta por entrega** con su `LEEME.md`: `Release/xXKinkModZXx/` es la vigente (MW3 Eternal traducido, versión **1.7**) y `Release/Eternal_Fixed/` la anterior (1.0). El árbol antiguo `Release/{CEX,DEX,HEN}/<COD_Juego>/{EBOOT,SPRX}/` se retiró en `4a4ba2c`.
+`Release/` guarda los paquetes terminados, **una carpeta por entrega** con su `LEEME.md`. `Release/xXKinkModZXx_V1.9/` es la vigente: MW3 Eternal **1.9**, DEX, con `xXKinkModZXx_V1.9.zip`, autoload con salvaguarda y sin «Dirección IP», pendiente de prueba PS3. `Release/xXKinkModZXx/` conserva la 1.8 sin «Dirección IP». Las entregas 1.0 a 1.7 (`Eternal_Fixed/` y los ZIP antiguos) están en el historial de Git. El árbol antiguo `Release/{CEX,DEX,HEN}/<COD_Juego>/{EBOOT,SPRX}/` se retiró en `4a4ba2c`.
 `COD_Mw2/` se retiró a propósito en `c511ae1`.
 
 ---
@@ -46,7 +46,7 @@ Herramientas: **MagicKey** (§6, propia: descifra y firma para las 3 ramas) y **
 
 - **SO**: Windows 11 · shell **Git Bash** (sintaxis POSIX, rutas con `/`).
 - **No hay Python** (el alias de `python` abre la Microsoft Store). Tampoco `strings`.
-  Disponibles: `git`, `xxd`, `md5sum`, `file`, `find`, `head`, `od`, `cmp`, `powershell`.
+  Disponibles: `git`, `node` (Node.js, obligatorio para MagicKey), `xxd`, `md5sum`, `file`, `find`, `head`, `od`, `cmp`, `powershell`.
 - **Rutas con espacios, `+` y paréntesis** (`COD_Mw3/Base 1 (Eternal)/EBOOT/`) → **siempre entre comillas**.
 - `core.autocrlf=true` · `.gitattributes` fuerza **CRLF en `*.cmd`/`*.bat`**, LF en `*.patch` y marca los binarios como `binary`. Los diffs conservan el espacio de sus líneas de contexto vacías (`whitespace=-blank-at-eol`).
 - Rama `main` · remoto `origin` = `github.com/Christianlg97/Proyecto-Eboots-PS3`.
@@ -97,24 +97,35 @@ Proyecto Eboots PS3/
 │       └── SPRX/                         Ghosts_Synergy.sprx → Synergy_original.sprx
 │
 ├── Release/                             paquetes terminados, uno por entrega
-│   ├── xXKinkModZXx/                    🟢 vigente · MW3 Eternal 1.7 (es/autoload/nombres) + LEEME.md
-│   │   ├── MW3Eternal.sprx              retail `0004` · parche sobre el SPRX de la base
-│   │   └── EBOOT.BIN                    copia del EBOOT DEX de la base, sin cambios
-│   └── Eternal_Fixed/                   entrega anterior (1.0) · incluye sin_autoload/
+│   ├── xXKinkModZXx_V1.9/               🟢 vigente · MW3 Eternal 1.9 DEX + LEEME.md
+│   │   ├── MW3Eternal.sprx              retail `0004` · autoload con salvaguarda, sin «Dirección IP»
+│   │   ├── EBOOT.BIN                    copia del EBOOT DEX de la base, sin cambios
+│   │   └── xXKinkModZXx_V1.9.zip        los dos binarios + LEEME.md
+│   └── xXKinkModZXx/                    entrega anterior · MW3 Eternal 1.8 sin «Dirección IP» + LEEME.md
+│       ├── MW3Eternal.sprx              retail `0004` · perfiles manuales y nombres aleatorios
+│       ├── EBOOT.BIN                    copia del EBOOT DEX de la base, sin cambios
+│       ├── xXKinkModZXx_V1.8.zip        los dos binarios + LEEME.md
+│       └── Referencia_NoCrash/          EBOOT y SPRX originales de comparación
 │
 └── Tool/
-    ├── MW3_Eternal/estabilidad-1.8.patch  cambios de código para perfiles manuales y nombres
     ├── MagicKey/                         🔑 motor propio → §6
-    │   ├── MagicKey.cmd                   menú [0–9] · modos sin menú 1, 2, 3, 4, 8 y 9 · CRLF
+    │   ├── MagicKey.cmd                   solo menú [0–9,J] · modos 1–4, 8, 9 y export-json/crear-json/aplicar-json · CRLF
     │   ├── engine/                        scetool · zlib1.dll · unfself · make_fself · data/
-    │   │   ├── apply-patches.js            coordina [9] con las rutinas de MagicKey
+    │   │   ├── core.js                     núcleo Node: descifrar, firmar, verificar, invertir, estado
+    │   │   ├── apply-patches.js            [9]: recetas y parches JSON sobre core.js
+    │   │   ├── master-format.js            maestro completo, analisis ELF/PRX y parches JSON
+    │   │   ├── master-json.js              exportar maestros y compilar sus cambios
     │   │   └── patch-sources/mw3-eternal/ fuentes de partida: patch_mw3_v6.js · texts.js · prx.js
-    │   ├── patches/{EBOOT,SPRX}/          .patch + .json · 1.8 instalado solo en SPRX/
+    │   ├── patches/                       estabilidad-2.0.{patch,json} · parches JSON · sin subcarpetas
+    │   ├── config/                        JSON maestros completos · ignorados salvo .gitkeep
     │   ├── patches/README.md              instrucciones y formato de recetas
+    │   ├── tests/core.test.js             cabeceras SELF y [1]–[4], [8] reales, solo en TEMP
     │   ├── tests/patching.test.js         pruebas reales, con escrituras solo en TEMP
-    │   ├── input/Eboot/{DEX,CEX,HEN}/      EBOOT firmado → <nombre>.ELF editable
-    │   ├── input/SPRX/{DEX,CEX,HEN}/       SPRX firmado → <nombre>.prx editable
-    │   └── output/{DEX,CEX,HEN}/{EBOOT,SPRX}/
+    │   ├── tests/master-json.test.js      roundtrip, limites y aplicar JSON con firmas reales
+    │   ├── tests/autoload.test.js         autoload 1.9 y anticongelación 2.0 ejecutando el PRX real en el emulador
+    │   ├── tests/ppc-emulator.js          emulador PowerPC64 minimo para esas pruebas
+    │   ├── input/                         todo junto: .BIN/.ELF (EBOOT) · .sprx/.prx (SPRX)
+    │   └── output/{DEX,CEX,HEN}/          EBOOT.BIN + *.sprx juntos por plataforma
     │
     └── TrueAncestor SELF Resigner/       (v1.98)
         ├── resigner.exe                  menú interactivo (no ejecutar sin pedirlo)
@@ -164,6 +175,18 @@ El Auth ID registrado para estos binarios es `0x1010000001000003`.
 - **Datos de Vortex** · ocho fondos `.dds` de 524 416 B, `Configurations/BRYAN.ini`, `Stats/.gitkeep` y `Key.txt`. Consulta las reglas de §11 antes de manipular las claves.
 - **Motor de MagicKey** · `engine/` incluye sus propias copias de las dependencias de TrueAncestor.
 
+**Entrega 1.9** en `Release/xXKinkModZXx_V1.9/` (DEX; pendiente de prueba PS3):
+
+| Archivo | Bytes | Firma | MD5 (8) |
+|---|---:|---|---|
+| `EBOOT.BIN` | 7 580 632 | `8000` debug | `cd40f3d7` |
+| `MW3Eternal.sprx` | 164 964 | `0004` retail · app 100.00 | `78545ad8` |
+| `xXKinkModZXx_V1.9.zip` | 4 076 168 | ZIP: dos binarios + LEEME | `913d98e7` |
+
+El EBOOT es idéntico al de MW3 Eternal de la base, por lo que carga `/dev_hdd0/tmp/MW3Eternal.sprx`; el SPRX usa `Eternal_Engine/MW3/`. El PRX es el resultado de la receta 1.9 (SHA-256 `aebf66fd…`). Las tres entradas del ZIP se compararon por hash con sus archivos fuente. El `LEEME.md` incluye los MD5 completos.
+
+**Entrega anterior** en `Release/xXKinkModZXx/`: 1.8 sin «Dirección IP» (receta 1.8 + salto en `0x2fd78`). `MW3Eternal.sprx` 163 154 B · MD5 `7372073d` · PRX `5d232064…` · `xXKinkModZXx_V1.8.zip` MD5 `5cb18190`.
+
 ### 4.1 · Cadena de carga en la consola
 
 Las rutas son relativas a **`/dev_hdd0/tmp/`**. 🔗 indica un cargador.
@@ -195,8 +218,8 @@ Incluye ambos SPRX de Ghosts Eternal al preparar un paquete de esa base. El carg
 Las bases actuales aportan el **EBOOT DEX `0x8000`** y los SPRX **retail `0x0004`**. Para PS3HEN, prepara un EBOOT
 retail con MagicKey. La verificación de MagicKey comprueba el contenido del ejecutable. La compatibilidad se confirma en una consola con PS3HEN.
 
-1. Copia el EBOOT de la base a `Tool/MagicKey/input/Eboot/DEX/`.
-2. Usa **[3] Convertir** para generar `output/HEN/EBOOT/EBOOT.BIN` con el mismo ELF si partes de un espacio de trabajo sin editables previos. Si la variante requiere otro cargador, usa **[1] Descifrar**, edita el ELF y usa **[2] Firmar**.
+1. Copia el EBOOT de la base a `Tool/MagicKey/input/`.
+2. Usa **[3] Convertir** para generar `output/HEN/EBOOT.BIN` con el mismo ELF si partes de un espacio de trabajo sin editables previos. Si la variante requiere otro cargador, usa **[1] Descifrar**, edita el ELF y usa **[2] Firmar**.
 3. Reúne los SPRX retail de la cadena (§4.1). Para regenerarlos, usa **[3]** o **[1] + [2]** con esos módulos. **[8] Invertir** convierte los SPRX retail a debug `0x8000`, exclusivo de DEX.
 4. Revisa con **[4] Estado** que el EBOOT y los SPRX que vas a distribuir indiquen `0004`. Prueba la cadena completa en una consola HEN.
 5. Guarda la nueva variante en la base según §3 y copia el paquete a `Release/<nombre de la entrega>/` con su `LEEME.md`. Registra en el mismo commit las rutas, las firmas, la cadena y el resultado de la prueba (§12).
@@ -208,34 +231,50 @@ La salida CEX de MagicKey es idéntica a la salida HEN. Un paquete validado en C
 ## 6 · 🔑 MagicKey (descifrar / editar / firmar para DEX · CEX · HEN)
 
 Motor propio en `Tool/MagicKey/`. Autocontenido: su `engine/` lleva todo lo necesario (no depende de TrueAncestor).
-Lee y genera archivos de trabajo en `input/` y `output/`. Usa `%TEMP%\MagicKey_verify` para verificar. Las copias desde las bases y hacia `Release/` son manuales.
+Lee y genera archivos de trabajo en `input/` y `output/`. Verifica en una carpeta única `%TEMP%\MagicKey_verify_*` que borra al terminar. Las copias desde las bases y hacia `Release/` son manuales.
+`MagicKey.cmd` solo muestra el menú, hace las preguntas y vacía carpetas. Todas las operaciones con archivos están en `engine/core.js`, que reutilizan [9] y [J]. **Todas las opciones de archivos necesitan Node.js en PATH**; los parches de fuentes de [9] necesitan también Git.
 
 ### 6.1 · Uso
 
 | Opción | Qué hace | Modo sin menú |
 |---|---|---|
-| **[1] Descifrar** | Cada `input/Eboot/<T>/*.BIN` → `<nombre>.ELF` y cada `input/SPRX/<T>/*.sprx` → `<nombre>.prx`, **junto al original** | `MagicKey.cmd 1` |
-| **[2] Firmar** | Cada `.ELF`/`.prx` de `input/` → `output/{DEX,CEX,HEN}/{EBOOT,SPRX}/<nombre>.BIN\|.sprx` y **verifica** cada salida | `MagicKey.cmd 2` |
+| **[1] Descifrar** | Cada `input/*.BIN` → `<nombre>.ELF` y cada `input/*.sprx` → `<nombre>.prx`, **junto al original** | `MagicKey.cmd 1` |
+| **[2] Firmar** | Cada `.ELF`/`.prx` de `input/` → `output/{DEX,CEX,HEN}/<nombre>.BIN\|.sprx` y **verifica** cada salida | `MagicKey.cmd 2` |
 | **[3] Convertir** | Ejecuta [1] y [2] en secuencia. Firma también los editables que ya existan. | `MagicKey.cmd 3` |
 | **[4] Estado** | Lista `input/` y `output/` con la firma detectada de cada archivo | `MagicKey.cmd 4` |
-| **[8] Invertir** | Cada `*.BIN`/`*.sprx` **firmado** de `input/` → **firma contraria**: retail `0004` → FSELF `8000` en `output/DEX/{EBOOT,SPRX}/` (**SPRX incluidos**) · debug `8000` → retail `0004` en `output/CEX/` y `output/HEN/`. Firma el `.ELF`/`.prx` de [1] si existe (con ediciones); si no, descifra a `%TEMP%`. Verifica como [2] | `MagicKey.cmd 8` |
-| **[9] Parchear** | Copia entradas a TEMP, descifra si hace falta, aplica `.patch` con su receta al ELF/PRX compatible y firma/verifica las tres plataformas antes de copiar a `output/`. Conserva `input/`; el editable existente tiene prioridad. Necesita Node.js y Git. | `MagicKey.cmd 9` |
+| **[8] Invertir** | Cada `*.BIN`/`*.sprx` **firmado** de `input/` → **firma contraria**: retail `0004` → FSELF `8000` en `output/DEX/` (**SPRX incluidos**) · debug `8000` → retail `0004` en `output/CEX/` y `output/HEN/`. Firma el `.ELF`/`.prx` de [1] si existe (con ediciones); si no, descifra a `%TEMP%`. Verifica como [2] | `MagicKey.cmd 8` |
+| **[9] Parchear** | Copia entradas a TEMP, descifra si hace falta, aplica `.patch` con su receta al ELF/PRX compatible y firma/verifica las tres plataformas antes de copiar a `output/`. Conserva `input/`; el editable existente tiene prioridad. Los parches de fuentes necesitan Git. | `MagicKey.cmd 9` |
+| **[J] JSON maestro** | Exporta todos los bytes del ELF/PRX, cadenas y vista PowerPC a `config/`; compila ediciones a parches JSON de bytes; aplica y firma/verifica con las rutinas existentes. | `MagicKey.cmd export-json [archivo]` · `crear-json [maestro]` · `aplicar-json` |
 | [5] Carpeta · [6] Limpiar · [7] Ayuda | Abre el Explorador, permite vaciar `output` o borrar editables, y muestra la ayuda. [6] confirma el borrado de editables. | solo menú |
 
-- `<T>` es la plataforma de origen (`DEX`, `CEX`, `HEN`). Para las bases actuales, agrupa el EBOOT y sus SPRX en `DEX`. MagicKey distingue el FSELF `8000` del SELF retail por la cabecera. Un SPRX retail de una base DEX puede generar el aviso de firma esperada y se procesa como retail.
-- `input/SPRX/<T>/` solo procesa `*.sprx` sueltos (no subcarpetas): para Vortex copia `BO1.sprx` y vuelve a colocarlo en `Vortex/BO1/`.
+- `input/` es **una sola carpeta**. La extensión indica el tipo, sin distinguir mayúsculas: `.BIN`/`.ELF` → EBOOT y `.sprx`/`.prx` → SPRX. La cabecera indica el origen: FSELF `8000` o SELF retail `0004`. No hay subcarpetas por plataforma.
+- Solo se leen archivos sueltos de `input/`. Para Vortex, copia `BO1.sprx` y vuelve a colocarlo en `Vortex/BO1/`. Si existen las carpetas antiguas `input/Eboot/`, `input/SPRX/`, `patches/{EBOOT,SPRX}/` o `config/{EBOOT,SPRX}/`, cada operación avisa de que no se leen.
+- `[4] Estado` muestra la firma, la versión de app y el tamaño de cada archivo. También señala los archivos de `input/` con una extensión que no se procesa.
+- `output/<PLATAFORMA>/` reúne el EBOOT y los SPRX: cada carpeta se copia tal cual a `Release/<entrega>/`. `.BIN` y `.sprx` no pueden colisionar.
 - Descifrado: `8000` → `unfself` · `0004`/retail → `scetool -d` · ya ELF → se copia. NPDRM (PSN) no soportado → TrueAncestor.
-- [1] pregunta antes de sobrescribir un `.ELF` o `.prx` existente en el menú interactivo. En modo sin menú conserva ese editable. [3] puede firmarlo en el segundo paso.
-- Verificación de [2] y [8]. MagicKey comprueba el tipo de firma (DEX o retail), descifra la salida a `%TEMP%\MagicKey_verify` y compara el ELF/PRX con el original mediante `fc /b`. Para HEN comprueba que la copia coincide con la salida CEX. Muestra `verificado` o `FALLO` por plataforma.
-- [2] y [8] pueden sobrescribir un archivo de `output/` con el mismo nombre. Procesa una base por pasada si los EBOOT se llaman `EBOOT.BIN`. En [8], MagicKey avisa si dos entradas coinciden en la misma ruta de salida durante esa pasada.
-- [2] y [8] comparten las subrutinas de firma `:sign_retail` (CEX + HEN) y `:sign_debug` (FSELF `8000`).
+- En el menú interactivo, [1] y [3] listan los `.ELF`/`.prx` existentes y preguntan **una vez** si se sobrescriben (`--overwrite` de `core.js`). En modo sin menú se conservan. [3] puede firmarlos en el segundo paso.
+- Verificación de [2] y [8]. MagicKey comprueba el tipo de firma (DEX o retail), descifra la salida en la carpeta temporal y la compara byte a byte con el ELF/PRX de origen. Para HEN comprueba que la copia coincide con la salida CEX. Muestra `verificado` o `FALLO` por plataforma.
+- [2], [3], [8], [9] y `aplicar-json` avisan si `output/` conserva archivos de otra pasada. En el menú ofrecen vaciarlo antes de seguir; sin menú solo avisan. Procesa una base por pasada: casi todos los EBOOT se llaman `EBOOT.BIN`. Dentro de una pasada no hay colisiones, porque `input/` no admite dos nombres iguales.
+- [2] y [8] comparten `signRetail` (CEX + HEN) y `signDebug` (FSELF `8000`) de `core.js`. La versión de app se lee de la cabecera SELF del original: el firmado junto al editable en [2] y el propio original en [8] (§6.3).
 - El contenido de `input/` y `output/` está **ignorado por git** (solo se versionan las carpetas con `.gitkeep`).
-- [9] usa `patches/EBOOT/` solo para ELF de EBOOT y `patches/SPRX/` solo para PRX de módulos. Cada `.patch` de fuentes necesita su `.json` homónimo y las fuentes completas en `engine/patch-sources/`. Formato y uso: `patches/README.md`.
-- [9] incluye `patches/SPRX/estabilidad-1.8.patch`, sincronizado con `Release/xXKinkModZXx/estabilidad-1.8.patch` y `Tool/MW3_Eternal/estabilidad-1.8.patch` (`SHA-256 1663e989…` del diff), con fuentes recuperadas y comprobadas contra los hashes Git de partida. Cambia **solo MW3 Eternal SPRX**. Acepta el PRX original (`SHA-256 b75555aa…`), la entrega exacta 1.7 (`a5b3259f…`) y la primera instantánea 1.8 (`70c4f26e…`); detecta el resultado actualizado (`c7e62628…`) ya aplicado. Para revisiones reconocidas reconstruye desde el SPRX original de la base tras verificar su PRX; no admite modificaciones desconocidas con el nombre de destino.
-- Nombres de la 1.8: 52 del equipo + 201 del diccionario = 253 únicos; todos con guion y 73 con números. Máximos de 15 caracteres por nombre y 4 por insignia. Se verifican 2.464 configuraciones con adornos y los huecos reales de las 201 cadenas del PRX. Autor actualizado: `XxKnario97xX`. La prueba PS3 sigue pendiente.
-- [9] mantiene el ELF/PRX de archivos ajenos al parche y solo convierte sus firmas. Rechaza colisiones de nombres entre plataformas. Los errores previos a la copia final dejan intactas las salidas anteriores. [1], [2], [3] y [9] devuelven un código distinto de cero ante errores.
-- Pruebas: `node --test Tool/MagicKey/tests/patching.test.js`. Comprueban descifrado, parcheo, las tres firmas, app version, original y 1.7, editables y rechazo de errores. Solo escriben en TEMP; no sustituyen la prueba PS3 de la 1.8.
-- `MK_INPUT` y `MK_OUTPUT` permiten a [9] aislar las llamadas internas a [1]/[2]; no alteran las rutas por defecto cuando no se definen.
+- [9] lee `patches/` sin subcarpetas: cada receta y parche JSON declara su destino en `kind` (`EBOOT` o `SPRX`) y solo se aplica a ese tipo. Cada `.patch` de fuentes necesita su `.json` homónimo y las fuentes completas en `engine/patch-sources/`. Formato y uso: `patches/README.md`.
+- [9] incluye `patches/estabilidad-2.0.patch` (SHA-256 del diff `e466cf07…`), un diff de las fuentes de `engine/patch-sources/mw3-eternal/` (1.7) con su receta. Sustituye a la receta 1.9 (incluye todos sus cambios) y, antes, a la 1.8, que sigue en el historial (`68f558e:Tool/MagicKey/patches/SPRX/`). Cambia **solo MW3 Eternal SPRX**. Acepta el PRX original (`b75555aa…`), la 1.7 (`a5b3259f…`), la primera instantánea 1.8 (`70c4f26e…`), la 1.8 (`c7e62628…`) y la 1.8 sin «Dirección IP» (`5d232064…`). Detecta la 1.9 (`aebf66fd…`) ya aplicada. Para revisiones reconocidas reconstruye desde el SPRX original de la base tras verificar su PRX; no admite modificaciones desconocidas con el nombre de destino.
+- La 2.0 es la 1.9 más la anticongelación por nombre: un gancho en el bloque «relay» (`0x2c618`) comprueba los 36 nombres de grupo y sala del EBOOT (tablas `0x5277e0`, `0x527b60`, `0x529fcc`, `0x52a710`). Si coinciden, sigue al cuerpo «Intento de crash», que registra y expulsa al remitente. `nominee`, `migrateto` y `sessinfo` conservan su bloque. Los mensajes normales de sala (`keepalive`, `pa_*`, `ph`…) también expulsan: probar en PS3.
+- La 1.9 es la 1.8 más estos cambios:
+  - **Autoload** en el callback de fotograma del menú (`0x2802c`), nunca en «Async Scheduler»: espera a 7 dvars y 300 fotogramas, y carga con `LOADCFG` (lectura validada de la 1.8).
+  - **Salvaguarda**: escribe `#nombre` en `autoload.txt` antes de cargar y la quita tras 7.200 fotogramas en partida (`cl_ingame`). Si la marca sigue al arrancar, se omite el autoload. Cargar o guardar a mano lo reactiva.
+  - Salto `b 0x2fd98` en `0x2fd78` que quita «Dirección IP» del menú «Varios».
+  - Hueco de código desde `0x1b000` y 736 B de BSS.
+- Causa del cuelgue de la 1.7: el Eternal original restauraba `0x4bff6b05` en EBOOT `0x8c144` (el original es `0x4bfffa85`) al cargar un perfil con «Sin sacudida al recibir» desactivado. La 1.8 lo corrigió. Se comprobaron las 24 escrituras en memoria de una carga: todas las condicionales restauran el valor del EBOOT, y los 8 accesos a dvars comprueban nulos.
+- Nombres: 52 del equipo (sin cambios) + 201 aleatorios de estilo de jugador online (letras, números, `_` y `-`; adornos `xX…Xx`, `xX_…_Xx`, `-…-`, `…66`, `…_69`, `…xD`). Máximos de 15 caracteres por nombre y 4 por insignia. La prueba de límites recorre todas las combinaciones de nombre, adorno e insignia.
+- [9] mantiene el ELF/PRX de archivos ajenos al parche y solo convierte sus firmas. Los errores previos a la copia final dejan intactas las salidas anteriores. [1], [2], [3], [8] y [9] devuelven un código distinto de cero ante errores.
+- Pruebas: `node --test Tool/MagicKey/tests/core.test.js Tool/MagicKey/tests/patching.test.js`. Comprueban cabeceras SELF, [1]–[4] y [8], parcheo, las tres firmas, app version, original y 1.7, editables y rechazo de errores. `autoload.test.js` genera la 1.9 desde la base y ejecuta su código PowerPC en `ppc-emulator.js`, con cellFs, dvars, `cl_ingame` y `LOADCFG` simulados. Cubre la salvaguarda, perfiles dañados y copia anterior, nombres no válidos, dvars ausentes y la carga y el guardado manuales. Solo escriben en TEMP; no sustituyen la prueba PS3 de la 1.9.
+- `MK_INPUT`, `MK_OUTPUT`, `MK_CONFIG` y `MK_PATCHES` permiten aislar las rutas en pruebas; no alteran las rutas por defecto cuando no se definen. `MK_APPVER` (16 hex) y `MK_CAPFLAGS` (64 hex) se validan antes de firmar.
+- [J] usa `config/<nombre>-<sha12>.master.json`, formato `MagicKey-master-v1`. La imagen base64 conserva **todos** los bytes descifrados; se exportan segmentos, relocalizaciones, cadenas y hasta 262.144 palabras de vista PowerPC. Si la vista está limitada, se indica; la imagen sigue completa. No recupera C/C++ ni una jerarquía fiable de submenús. Las referencias de función son aproximadas (`nearest-call-target`). Reordenar el JSON no mueve acciones en PS3.
+- Editables: `name`, `labels[].text` cuando `editable`, `labels[].catalogGroup` (solo organización del catálogo), `instructions[].hex` y `byteEdits`. `assembly`, layout, offsets y metadatos son de consulta. Se comprueban capacidad en bytes, NUL, codificación, marcadores de formato e iconos. Cadenas compartidas, rutas y cadenas sin referencias comprobadas quedan de consulta; límites particulares del juego no deducidos automáticamente. Los cambios de bytes conservan tamaño y requieren revisión exacta.
+- `crear-json` genera `MagicKey-bytepatch-v1` en `patches/<nombre>-<sha12>.json`, sin `.patch` homónimo. Contiene hashes, longitud y bloques de offsets/bytes anteriores/nuevos. [9] aplica fuentes antes de JSON, por nombre; `aplicar-json` procesa solo JSON. Para personalizar la 1.9 con su receta activa, exportar la 1.9 como origen: un parche JSON sobre otra revisión de MW3Eternal detiene [9]. Los parches verifican SHA-256 antes y después; se detecta repetición sin aplicarlos dos veces.
+- `export-json [archivo]` acepta un archivo suelto o, sin argumento, procesa `input/`; no sobrescribe maestros existentes. `crear-json [maestro]` acepta uno o procesa `config/`; sin cambios no genera nada ni elimina parches anteriores. `MK_CONFIG` y `MK_PATCHES` permiten aislar sus rutas. **Los maestros contienen el ejecutable descifrado y están ignorados por Git**; no versionarlos ni pegarlos en salidas de herramientas.
+- Pruebas conjuntas: `node --test Tool/MagicKey/tests/core.test.js Tool/MagicKey/tests/autoload.test.js Tool/MagicKey/tests/patching.test.js Tool/MagicKey/tests/master-json.test.js` (30 pruebas). La prueba 1.7 reconstruye esa revisión desde fuentes, sin depender de que una carpeta Release conserve su binario antiguo.
 
 ### 6.2 · Salidas por rama
 
@@ -266,9 +305,11 @@ son deterministas (firmar dos veces el mismo ELF da archivos distintos). Un SPRX
 ```
 
 ⚠ **`--self-app-version` no es igual en todo el repo**: los SPRX de MW3 (Eternal y Synergy) son `0100000000000000`
-(**100.00**) y el resto `0001000000000000` (**01.00**). MagicKey ya no lo fija: `:detect_appver` lee el original
-firmado que quede junto al `.ELF`/`.prx` (`<nombre>.sprx` o `<nombre>.BIN`) y reutiliza su valor; si no está, usa
-`01.00`. Se puede forzar con `set MK_APPVER=<16 hex>` (y `set MK_CAPFLAGS=<64 hex>`) antes de llamar al script.
+(**100.00**) y el resto `0001000000000000` (**01.00**). MagicKey no lo fija: `core.js` lee el bloque *app info* de
+la cabecera SELF del original, que no está cifrado. El desplazamiento está en `0x28` (siempre `0x70` en el repo); el
+Auth ID está en `+0x00` y la versión en `+0x10`. Reutiliza cualquier versión (no solo 100.00): en [2] la del firmado
+junto al `.ELF`/`.prx` (`<nombre>.sprx` o `<nombre>.BIN`), en [8] la del propio original. Sin original usa `01.00`.
+Se puede forzar con `set MK_APPVER=<16 hex>` (y `set MK_CAPFLAGS=<64 hex>`) antes de llamar al script; se valida el formato.
 Los `unknown_3`/`unknown_4` de los capability flags **no se replican**: en cada original traen basura distinta
 (incluso texto ASCII suelto) y lo que importa, `Flags 0x7B`, ya es el valor por defecto de `scetool`.
 
@@ -280,8 +321,8 @@ Los `unknown_3`/`unknown_4` de los capability flags **no se replican**: en cada 
 - **Solo ASCII** (sin tildes): la consola usa la página de códigos OEM.
 - En `echo`, escapa `^>` `^<` `^|` `^&`. **Nunca** pases `>` dentro de un argumento a `:header` u otra subrutina que lo haga `echo`
   (se convierte en redirección y crea archivos sueltos).
-- Llama a los `.exe` con **ruta completa** (`"%ENG%\scetool.exe"`): si `NoDefaultCurrentDirectoryInExePath` está activo,
-  `cmd` no los encuentra en la carpeta actual.
+- El `.cmd` ya no llama a los `.exe`: la lógica de archivos va en `engine/core.js`, que los lanza con ruta completa y
+  `cwd` en `engine/` (scetool busca ahí `data/keys`). Añade ahí cualquier operación nueva con archivos, no en el batch.
 - Probar desde Git Bash: `cmd.exe //c` no hereda la carpeta; usa un lanzador con la ruta de Windows completa
   (`cygpath -w`) y los modos `1`–`4` y `8`. No uses el menú en pruebas automáticas (`choice` espera teclado).
 - Si actualizas TrueAncestor, actualiza también `engine/` (mismos archivos).
@@ -293,12 +334,16 @@ Los `unknown_3`/`unknown_4` de los capability flags **no se replican**: en cada 
 | Archivo | Contenido | Consejo |
 |---|---|---|
 | `AGENTS.md` / `README.md` | Documentación | — |
-| `Tool/MW3_Eternal/estabilidad-1.8.patch` | Parche fuente de estabilidad para MW3 Eternal | Revisado en memoria. Pendiente de prueba en PS3. |
-| `Tool/MagicKey/MagicKey.cmd` | Motor MagicKey (batch) | Lee solo la subrutina que necesites (`:op_*`, `:sign_one`, `:invert_one`, `:sign_retail`, `:sign_debug`, `:sig`…) |
-| `Tool/MagicKey/engine/apply-patches.js` | Coordinador de [9]: recetas por destino, hashes, temporales, llamadas a [1]/[2] | Usa fuentes originales de `engine/patch-sources/`; no lee claves ni cambia `input/` |
-| `Tool/MagicKey/patches/README.md`, `patches/SPRX/estabilidad-1.8.{patch,json}` | Instrucciones, diff de fuentes y receta del parche MW3 Eternal | El diff no se aplica directamente al PRX |
-| `Tool/MagicKey/engine/patch-sources/mw3-eternal/{patch_mw3_v6,texts,prx}.js` | Generador, textos y lector PRX de partida (1.7), recuperados de los scratchpads | [9] aplica el diff en una copia temporal antes de ejecutar el generador 1.8 |
+| `Tool/MagicKey/MagicKey.cmd` | Menú de MagicKey (batch) | Solo `:op_*`, `:ask_overwrite`, `:pre_output`, `:header` y limpieza |
+| `Tool/MagicKey/engine/core.js` | Núcleo: `signature`, `decrypt`, `sign`, `invert`, `status`, `signRetail`, `signDebug`, `verify` | Lee cabeceras SELF sin `scetool -i`; verifica en un TEMP único |
+| `Tool/MagicKey/engine/apply-patches.js` | Coordinador de [9]: recetas por `kind`, hashes, temporales y llamadas a `core.js` | Usa fuentes originales de `engine/patch-sources/`; no lee claves ni cambia `input/` |
+| `Tool/MagicKey/engine/master-format.js`, `master-json.js` | Maestro completo y parches JSON: análisis ELF/PRX, textos, palabras PowerPC y ediciones de bytes | Datos completos en `config/` ignorado; no equivalen a fuentes C/C++ |
+| `Tool/MagicKey/patches/README.md`, `patches/estabilidad-2.0.{patch,json}` | Instrucciones, diff de fuentes y receta del parche MW3 Eternal 2.0 | El diff no se aplica directamente al PRX |
+| `Tool/MagicKey/engine/patch-sources/mw3-eternal/{patch_mw3_v6,texts,prx}.js` | Generador, textos y lector PRX de partida (1.7), recuperados de los scratchpads | [9] aplica el diff en una copia temporal antes de ejecutar el generador 2.0 |
+| `Tool/MagicKey/tests/core.test.js` | Cabeceras SELF y opciones [1]–[4] y [8] a través de `MagicKey.cmd` | Solo escribe en TEMP |
 | `Tool/MagicKey/tests/patching.test.js` | Prueba del flujo real y aislamiento de errores | `node --test Tool/MagicKey/tests/patching.test.js` |
+| `Tool/MagicKey/tests/master-json.test.js` | Prueba de maestros, límites, hashes, exportar/compilar/aplicar y encadenar JSON con fuentes | Solo escribe en TEMP |
+| `Tool/MagicKey/tests/autoload.test.js`, `tests/ppc-emulator.js` | Autoload 1.9 y anticongelación 2.0 (`anticmd.test.js`) sobre el código PowerPC real del PRX; emulador mínimo (lo no soportado lanza error) | Solo escribe en TEMP |
 | `Fix_desktop_ini(commits).cmd` | Borra `desktop.ini` dentro de `.git/` y lanza `git status` | Ejecutar según §10 |
 | `analyze_elf.ps1`, `analyze_prx.ps1`, `extract_context.ps1`, `extract_prx_strings.ps1` | Scripts locales de inspección de ELF y PRX | Trabajan con archivos descifrados |
 | `analyze_key_context.ps1`, `find_validation_code.ps1`, `search_key.ps1`, `search_prx_validation.ps1` | Scripts de investigación local versionados | Sujetos a las reglas de claves y archivos de trabajo de §11 |
@@ -368,7 +413,7 @@ rm -rf "$O"
 - **Ejecutables vaciados**: en `c511ae1`, `scetool.exe` y `Rtlen.exe` quedaron a 0 bytes (restaurados en `63e08fb`).
   Tamaños correctos: `scetool.exe` 73 216 B · `Rtlen.exe` 2 048 B. Revisa con `find Tool -type f -size 0` antes de commitear.
   MagicKey comprueba su `engine/` al arrancar y avisa si falta algo o pesa 0 bytes.
-- **Carpetas vacías**: git no las guarda. Las necesarias llevan `.gitkeep`: `Tool/MagicKey/{input,output}/*`,
+- **Carpetas vacías**: git no las guarda. Las necesarias llevan `.gitkeep`: `Tool/MagicKey/input/`, `Tool/MagicKey/output/{DEX,CEX,HEN}/`, `Tool/MagicKey/config/`,
   `raps/`, `self/`, `temp/` y `Vortex/BO1/Stats/`.
 - **`.cmd` con LF**: saltos a etiquetas erróneos → §6.4.
 
@@ -385,7 +430,7 @@ rm -rf "$O"
 - ✅ Tras editar cualquier `.cmd`: reconvertir a CRLF y comprobarlo (§6.4).
 - ⛔ No leer ni buscar dentro de binarios firmados ni de `data/keys` (usa §4.1 o descifra según §6/§9).
 - ⛔ No leer, citar ni copiar `Key.txt` (Vortex) ni otras claves de licencia.
-- ⛔ No versionar binarios descifrados (`*.elf`, `*.prx`), `desktop.ini`, `temp/` ni el contenido de `Tool/MagicKey/{input,output}/`.
+- ⛔ No versionar binarios descifrados (`*.elf`, `*.prx`), maestros completos de `config/`, `desktop.ini`, `temp/` ni el contenido de `Tool/MagicKey/{input,output}/`. Los maestros contienen todos los bytes descifrados; `.gitignore` conserva solo sus carpetas con `.gitkeep`.
 - ⛔ No sobrescribir `*_original.sprx` (al menos `Synergy_original.sprx` es el menú que se ejecuta).
 - ⛔ No ejecutar `resigner.exe` (interactivo) salvo petición explícita.
 - ⚠ Carpeta compartida (*Nube Comunitaria*): **confirma con el usuario** antes de borrar, mover o renombrar.
@@ -402,4 +447,4 @@ Actualiza **en el mismo commit** que lo provoque:
 - Refleja también el cambio en `README.md` (misma estética: emojis, tablas, `<details>`, mermaid).
 - Si añades otro asistente de IA, crea su archivo puntero hacia `AGENTS.md` (ver `CLAUDE.md`).
 
-<sub>Mapa revisado el 2026-12-06 sobre `4a4ba2c` · bases DEX, MagicKey con [8] Invertir y [9] Parchear, `Release/` por entregas.</sub>
+<sub>Mapa revisado el 2026-12-07 sobre `68f558e` · bases DEX, MagicKey con `core.js`, `patches/` y `config/` sin subcarpetas, receta MW3 Eternal 2.0, `Release/` por entregas.</sub>

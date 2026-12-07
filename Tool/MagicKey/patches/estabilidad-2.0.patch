@@ -1,0 +1,1305 @@
+diff --git a/patch_mw3_v6.js b/patch_mw3_v6.js
+index 1543d44..a3a8bff 100644
+--- a/patch_mw3_v6.js
++++ b/patch_mw3_v6.js
+@@ -1,22 +1,16 @@
+-// MW3 Eternal PRX patch v4 (xXKinKModZx 1.5)
+-//  1) crea /dev_hdd0/tmp/Eternal_Engine[/MW3] antes de guardar / listar perfiles
+-//  2) recuerda el ultimo perfil guardado/cargado en autoload.txt
+-//  3) autoload tolerante (BOM, espacios, comillas, sin .bin) + log de diagnostico
+-//  4) traduccion al espanol + renombrado a xXKinKModZx (in place, sin mover cadenas)
+-//  5) diccionario de nombres nuevo para "Nombre al azar"
+-//  6) opcion "Perfil Aleatorio": nombre + prestigio + nivel aleatorios
+-//  v4:
+-//  7) generador de nombres propio: 40 nombres fijos + diccionario con adornos
+-//     (xX..Xx, _.-..-., ..66, [Kink]..) elegidos al azar con xorshift64
+-//  8) indicador de version en la cabecera y en la marca de agua
+-//  9) traduccion de las cadenas con iconos de boton (barra de guia inferior)
+-//  v5 (1.6):
+-// 10) el autoload se mueve del hilo de render al hilo "Async Scheduler":
+-//     abrir y leer archivos bloqueaba el render justo al entrar en partida
+-// 11) opcion "Mejorar rendimiento": aplica de golpe Estabilizar FPS + Sin niebla
+-//     + Sin efectos especiales
+-// 12) creditos: solo los autores actuales (el resto de la lista se corta)
++// MW3 Eternal 1.9: base 1.8 (perfiles validados, nombres, rendimiento) + autoload
++// con salvaguarda de arranque y sin el submenu "Direccion IP".
++//  - El autoload corre en el callback de fotograma del menu (hilo del juego), como
++//    en 1.0/1.7. NUNCA en "Async Scheduler" (pila de 8 KB, protecciones anti-RCE):
++//    alli colgaba la 1.6.
++//  - Carga con LOADCFG, que pasa por la lectura validada de 1.8 (1004 bytes exactos
++//    y copia anterior) y por las correcciones de "Sin sacudida" y de dvars nulos:
++//    el cuelgue de 1.7 venia de restaurar una instruccion equivocada en 0x8c144.
++//  - Salvaguarda: antes de cargar escribe "#nombre" en autoload.txt; la marca se
++//    quita tras GUARD_FRAMES fotogramas en partida. Si la sesion se corta antes, el
++//    siguiente arranque no autocarga (y lo registra). Cargar/guardar a mano reactiva.
+ const fs = require('fs');
++const { createHash } = require('node:crypto');
+ const X = require('./prx.js');
+ const T = require('./texts.js');
+ const [, , inPath, outPath] = process.argv;
+@@ -24,11 +18,13 @@ const P = X.load(inPath); X.addBlTargets(P);
+ const orig = P.f;
+ let errors = 0;
+ const chk = (c, m) => { if (!c) { console.error('CHECK FAILED: ' + m); errors++; } };
++if (createHash('sha256').update(orig).digest('hex') !== 'b75555aa4743d639107b87b671a43dd85e809bfc1a73131ba99c4020251f9ac3') {
++  throw new Error('El PRX de origen no es la revision Eternal prevista');
++}
+ 
+ // ---------------- direcciones conocidas
+ const STUB = {
+   open: 0x5f274, read: 0x5f234, write: 0x5f354, close: 0x5f1f4, mkdir: 0x5f314, opendir: 0x5f214,
+-  time: 0x5f574,   // sys_time_get_system_time (hilo "Async Scheduler")
+ };
+ // --- rendimiento: las tres opciones del menu que de verdad suben FPS
+ const BIND = 0x6200, SETTINGS = 0x8d748, SUBTITLE = 0x5bf0;
+@@ -37,17 +33,29 @@ const PERF = [[688, 0x38a90], [905, 0x20910], [907, 0x2098c]];  // [campo, callb
+ // El salto NO puede ir en 0x44c40 (ese "lis r4,0x6" lleva relocalizacion y el
+ // cargador le reescribiria la mitad baja); va en el "ori r3,r31,0" siguiente.
+ const CRED_CUT = 0x44c44, CRED_END = 0x44ccc;
+-const WRITEFILE = 0x4a09c, READFILE = 0x49fc4, LOADCFG = 0x434c4, GETOPD = 0x49b54, FRAMEFN = 0x22af8;
++const WRITEFILE = 0x4a09c, READFILE = 0x49fc4, PROFILE_SIZE = 1004, GETOPD = 0x49b54;
+ const ADDOPT = 0x5e7c, SETCB = 0x5eac, ADDSUB = 0x7efc, WRITEMEM = 0x4a1f4;
+ const RANDNAME = 0x32a3c, RANDPREST = 0x32c94, DICT = 0x20b04, DICT_N = 203;
++const FIXACC = 0x34830;      // 2.2: funcion de "Reparar cuenta" (la misma que el boton)
+ const SETNAME = 0x20a08;                       // pone el nombre (userinfo o buffer local)
+ const P_INGAME = 0x64f04, P_VA = 0x64ea4, P_CBUF = 0x64ea8;   // punteros a funciones del EBOOT
+-const DVAR_FINDVAR = 0x2904c4, XP_ADDR = 0x1c1926c;
+-const NAMEPTR = 0x85e78;
++const XP_ADDR = 0x1c1926c;
++// --- autoload
++const LOADCFG = 0x434c4, LOADCFG_PROLOGUE = 0xf821ff51;   // "Cargar perfil" del menu
++const FRAMEFN = 0x22af8;                                   // funcion de fotograma original
++const DVAR_FINDVAR = 0x2904c4;                             // Dvar_FindVar del EBOOT
++const NAMEPTR = 0x85e78;                                   // char* del perfil seleccionado
++const SETTLE_FRAMES = 300, DVAR_TRIES = 1800;              // ~5 s de margen; limite de espera
++const GUARD_SAMPLE = 64, GUARD_FRAMES = 7200;              // muestra cada 64; ~2 min en partida a 60 fps
++const NAME_MAX = 127;                                      // nombre de archivo del perfil
++const DVARS = ['cg_fov', 'r_fog', 'fx_enable', 'bg_weaponBobAmplitudeBase', 'cg_overheadNamesSize', 'cg_hudMapBorderWidth', 'compassMaxRange'];
++// --- "Direccion IP" (menu Varios, 0x2fca0): se salta su bloque ADDOPT + ADDSUB.
++// El salto va en el "ori r3,r31,0" (el "lis r4" anterior lleva relocalizacion).
++const IP_SKIP = 0x2fd78, IP_NEXT = 0x2fd98, IP_LABEL_RELOC = 0x2fd7e;
+ const SITES = [
+   [0x22f54, STUB.opendir, 'w_list'],
+-  [0x433e0, WRITEFILE, 'w_save'],
+-  [0x437e4, WRITEFILE, 'w_save'],
++  [0x433e0, WRITEFILE, 'w_save_rem'],
++  [0x437e4, WRITEFILE, 'w_save_rem'],
+   [0x43548, READFILE, 'w_load'],
+   [0x2802c, FRAMEFN, 'w_frame'],
+   [0x37890, ADDSUB, 'w_addopt'],
+@@ -55,19 +63,43 @@ const SITES = [
+   [0x32a7c, SETNAME, 'w_setname'],
+   [0x31464, SUBTITLE, 'w_perfopt'],
+ ];
+-const CAVE = 0x1c000, CAVE_END = 0x1d980;
++const SHAKE_RESTORE = 0x20734, SHAKE_RESTORE_ORIG = 0x60636b05;
++const SHAKE_RESTORE_FIXED = 0x6063fa85; // ori r3,r3,0xfa85 -> instruccion original de EBOOT
++const BOB_READ = 0x20668, BOB_READ_ORIG = 0xc3e30028, BOB_EXIT = 0x206ac;
++const DVAR_STORES = [
++  { label: "store_dvar_word", instruction: 0x90830008, sites: [0x1e6c8] },
++  { label: "store_dvar_float", instruction: 0xd3e30008, sites: [0x1ee0c, 0x206a8, 0x43738] },
++  { label: "store_dvar_vector", instruction: 0x7c44198e, sites: [0x1f360] },
++  { label: "store_dvar_byte", instruction: 0x9bc30008, sites: [0x20970, 0x209ec] },
++];
++const SETNAME_PROLOGUE = 0xf821ff81;
++const DIRECT_SITES = [
++  [SHAKE_RESTORE, SHAKE_RESTORE_ORIG], [SETNAME, SETNAME_PROLOGUE], [BOB_READ, BOB_READ_ORIG],
++  ...DVAR_STORES.flatMap(({ instruction, sites }) => sites.map(site => [site, instruction])),
++  [IP_SKIP, 0x63e30000], [LOADCFG, LOADCFG_PROLOGUE],
++];
++// El bloque saltado debe ser exactamente ADDOPT("IP address") + ADDSUB, y el destino
++// el comienzo de la opcion siguiente (lis r4 ; ori r3,r31,0).
++chk(P.r32(IP_SKIP + 8) === ((0x48000001 | ((ADDOPT - (IP_SKIP + 8)) & 0x3fffffc)) >>> 0), 'ADDOPT de Direccion IP');
++chk(P.r32(IP_SKIP + 0x18) === ((0x48000001 | ((ADDSUB - (IP_SKIP + 0x18)) & 0x3fffffc)) >>> 0), 'ADDSUB de Direccion IP');
++chk(P.r32(IP_NEXT) === 0x3c800006 && P.r32(IP_NEXT + 4) === 0x63e30000, 'opcion siguiente a Direccion IP');
++chk(P.relocs.some(r => r.raddr === IP_LABEL_RELOC && X.cstr(P, r.rdata) === 'IP address'), 'etiqueta IP address');
++// LOADCFG debe leer el perfil por el sitio que valida la 1.8.
++chk(0x43548 > LOADCFG && 0x43548 < X.funcEnd(P, LOADCFG), 'lectura dentro de LOADCFG');
++const CAVE = 0x1b000, CAVE_END = 0x1d980;   // 1.9: el codigo del autoload no cabe desde 0x1c000
+ 
+ for (const [k, v] of Object.entries(STUB)) {
+-  const want = k === 'time' ? 'sys_time_get_system_time' : 'cellfs' + k;
++  const want = 'cellfs' + k;
+   chk(P.stubs[v] && P.stubs[v].name.toLowerCase() === want, 'stub ' + k);
+ }
+ const blw = (from, to) => (0x48000001 | ((to - from) & 0x3fffffc)) >>> 0;
+-for (const [site, tgt] of SITES) chk(P.r32(site) === blw(site, tgt), 'site ' + site.toString(16));
++for (const [site, tgt] of SITES) chk(P.r32(site) === blw(site, tgt), 'site ' + X.hex(site));
++for (const [site, instruction] of DIRECT_SITES) chk(P.r32(site) === instruction, 'site ' + X.hex(site));
+ const TOFF = P.text.off - P.text.vaddr;
+ for (let a = 0xd980; a < CAVE_END; a += 4) chk(orig.readUInt32BE(a + TOFF) === 0, 'cave not zero @' + a.toString(16));
+ for (const r of P.relocs) {
+   chk(!(r.raddr >= 0xd980 && r.raddr < CAVE_END) && !(r.rdata >= 0xd980 && r.rdata < CAVE_END), 'reloc in cave');
+-  for (const [site] of SITES) chk((r.raddr & ~3) !== site, 'reloc on site');
++  for (const [site] of [...SITES, ...DIRECT_SITES]) chk((r.raddr & ~3) !== site, 'reloc on site');
+ }
+ 
+ const phoff = Number(orig.readBigUInt64BE(32));
+@@ -76,12 +108,78 @@ const dataVaddr = Number(orig.readBigUInt64BE(dataPh + 16));
+ const dataMemsz = Number(orig.readBigUInt64BE(dataPh + 40));
+ chk(dataVaddr === 0x64c80 && dataMemsz === 0x29078, 'data phdr');
+ const BSS = dataVaddr + dataMemsz;        // 0x8dcf8
+-const FLAG = BSS, OPD = BSS + 8, TRIES = BSS + 16;          // flag + OPD {func,toc}
+-const SEED = BSS + 24, BUF = BSS + 32, BUF_MAX = 80;        // semilla xorshift + nombre generado
+-const PERFOPD = BSS + 112, PERFBYTE = BSS + 120;            // OPD y variable de "Mejorar rendimiento"
+-const TAGPTR = BSS + 128;                                   // insignia de clan del nombre elegido
+-const SETTLE = BSS + 136;                                   // margen de fotogramas antes de autocargar
+-const BSS_ADD = 0x90;
++const SEED = BSS;
++const BUF = BSS + 8;                    // 15 bytes ASCII y el terminador
++const RANDOM_PROFILE_OPD = BSS + 24;    // callback de Perfil Aleatorio
++const PERFOPD = BSS + 32, PERFBYTE = BSS + 40;
++const TAGPTR = BSS + 44;
++// autoload: estado y buferes estaticos (no se usa la pila del hilo del juego)
++const FLAG = BSS + 48;        // 1 = autoload resuelto en este arranque
++const TRIES = BSS + 52;       // fotogramas esperando los dvars
++const SETTLE = BSS + 56;      // fotogramas de margen con los dvars listos
++const AUTOBUSY = BSS + 60;    // 1 mientras el autoload ejecuta LOADCFG
++const LASTREAD = BSS + 64;    // resultado de la ultima lectura validada (-1 = sin lectura)
++const GUARD = BSS + 68;       // 0 inactiva, 1 vigilando, 2 confirmada
++const GTICK = BSS + 72;       // fotogramas hasta la siguiente muestra
++const GINGAME = BSS + 76;     // fotogramas en partida contados desde la carga
++const LOGSTARTED = BSS + 80;  // 1 tras la primera linea del registro
++const AUTONAME = BSS + 96;    // nombre del perfil (NAME_MAX + 1)
++const AUTOBUF = BSS + 224;    // contenido de autoload.txt (256)
++const AUTOPATH = BSS + 480;   // ruta completa del perfil (256)
++// ---- 2.0: anti-congelacion por nombre (tablas de nombres del EBOOT)
++// Sitios del bloque "relay" (0x2c618 prologo, 0x2c7f8 texto del log).
++const AH_SITE = 0x2c618, AH_RET = 0x2c61c, AH_BODY = 0x2c68c;
++const AT_SITE = 0x2c7f8, AT_RET = 0x2c7fc;
++const ANTI_NAMES = [
++  // tabla de party 0x5277e0
++  'ph', 'endparty', 'kickedFromParty', 'partystate', 'go', 'notpresent', 'keepalive', 'doqos', 'stopqos',
++  'pa_presence', 'pa_accept', 'pa_joined', 'pa_joinlobbyrequest', 'pa_actionresponse',
++  // 0x527b60
++  'voicefail', 'pa_joinfailed',
++  // 0x529fcc
++  'pha', 'psack', 'clientinfo', 'ihear', 'canthear', 'pa_clientpres', 'qosres', 'pa_joinrequest',
++  'pa_memberjoin', 'pa_membercommit', 'pa_memberjoinresponse', 'pa_dis',
++  // 0x52a710 (nominee, migrateto y sessinfo ya tienen su bloque propio)
++  'findbest', 'nomigrate', 'sessack', 'mpng', 'mpck', 'makehost', 'makehosttest', 'makehosterror',
++];
++const ANTI = [['relay', 'an_t_relay'], ...ANTI_NAMES.map(n => [n, 'an_t_gen'])];
++const ANTI_TXT = BSS + 0x2e0;   // 64 bits: puntero al texto del log de la ultima coincidencia
++chk(orig.readUInt32BE(AH_SITE + TOFF) === 0x30610090, 'sitio 0x2c618 (addic r3,r1,144)');
++chk(orig.readUInt32BE(AT_SITE + TOFF) === 0x33c51cf4, 'sitio 0x2c7f8 (addic r30,r5,7412)');
++for (const r of P.relocs) chk((r.raddr & ~3) !== AH_SITE, 'reloc en sitio AH');
++// la mitad baja del addic de 0x2c7f8 tiene su relocalizacion: se anula en la tabla (tipo NONE)
++const atRel = P.relocs.filter(r => (r.raddr & ~3) === AT_SITE);
++chk(atRel.length === 1 && atRel[0].raddr === AT_SITE + 2 && atRel[0].type === 4, 'reloc del texto de 0x2c7f8');
++const BSS_ADD = 0x2f0;
++const DEFDONE = BSS + 0x2e8;   // 1 = ajustes de diseno por defecto ya aplicados
++// 2.1: ajustes de diseno por defecto (campos de la estructura de ajustes, desplazamiento y valor)
++const DESIGN_F = [
++  [0, 675], [4, 170], [8, 0], [12, 430], [16, 4], [20, 27], [24, 3], [28, 24], [32, 22],
++  [40, 0], [44, 20], [48, 2], [52, 17], [56, 13.5], [60, 100], [76, 1], [116, 0.1],
++  // Color menu (#FE7F01FF): RGBA en flotantes
++  [188, 254 / 255], [192, 127 / 255], [196, 1 / 255], [200, 1],
++  [692, 80],   // Campo de vision
++];
++const DESIGN_INT = [[36, 30]];         // Opciones a ver
++const DESIGN_BYTE = [
++  [156, 0], [169, 1],                          // Color degradado: desactivado · Posicion vert. auto: activado
++  [656, 1], [658, 1], [657, 0],                // Mundo: Activar y Granadas on · Nombre granada off
++  [681, 1], [704, 1],                          // VSAT y Detectar modders
++  [652, 1], [653, 1], [654, 0], [655, 1],      // WallHack: Jugador y Objeto on · Misil off · Helicop. on
++  [121, 1], [120, 0], [122, 1], [123, 1], [124, 1], [127, 1], [126, 0], [125, 0], // Cuadros info
++  // Proteccion: todas on (Anti-cong. nombre/arma/comando/paquete/memcpy/extras, Anti-kick, Anti-derank,
++  // Anti-RCE, Anti-fin partida, Anti-toque modelo, Anti-arma invalida)
++  [660, 1], [661, 1], [662, 1], [663, 1], [664, 1], [665, 1], [666, 1], [667, 1], [668, 1], [670, 1], [671, 1],
++];
++const BLACKLIST_ADDR = 0x85f68;                // "Lista negra": variable global del PRX, activada por defecto
++// Color selector (#FE8B01FF): RGBA de 4 flotantes en la memoria de datos (0x65134), valor inicial del archivo
++const SCROLLER_ADDR = 0x65134, SCROLLER_ORIG = [0x3ecccccd, 0x3e851eb8, 0x3f3ae148, 0x3f800000];
++const SCROLLER_NEW = [254 / 255, 139 / 255, 1 / 255, 1];
++const fbits = v => { const b = Buffer.alloc(4); b.writeFloatBE(v); return b.readUInt32BE(0); };
++for (let k = 0; k < 4; k++) chk(orig.readUInt32BE(SCROLLER_ADDR + 4 * k + TOFF) === SCROLLER_ORIG[k], 'color selector original ' + k);
++
++chk(BUF + T.MAX_NAME + 1 <= RANDOM_PROFILE_OPD, 'buffer de nombre fuera de BSS');
++chk(AUTONAME + NAME_MAX + 1 <= AUTOBUF && AUTOBUF + 256 <= AUTOPATH && AUTOPATH + 256 <= BSS + BSS_ADD, 'buferes del autoload');
+ 
+ // ---------------- ensamblador
+ const out = []; const labels = {}; const fix = []; const newRelocs = [];
+@@ -107,6 +205,8 @@ const I = {
+   cmpw: (a, b) => W((0x7c000000 | (a << 16) | (b << 11)) >>> 0),
+   cmplw: (a, b) => W((0x7c000040 | (a << 16) | (b << 11)) >>> 0),
+   cmpld: (a, b) => W((0x7c200040 | (a << 16) | (b << 11)) >>> 0),
++  cmpd: (a, b) => W((0x7c200000 | (a << 16) | (b << 11)) >>> 0),
++  cmpldi: (a, v) => W(rr(0x28200000, 0, a, v)),
+   // formas generales (base en cualquier registro)
+   ldg: (t, d, a) => W((0xe8000000 | (t << 21) | (a << 16) | (d & 0xfffc)) >>> 0),
+   stdg: (s, d, a) => W((0xf8000000 | (s << 21) | (a << 16) | (d & 0xfffc)) >>> 0),
+@@ -142,170 +242,486 @@ const callOpd = () => { I.std(2, 40); I.lwz(0, 0, 30); I.lwz(2, 4, 30); I.mtctr(
+ L('ensure');
+ I.stdu(1, -128); I.mflr(0); I.std(0, 144); I.std(31, 120);
+ laBase(31);
+-for (const s of ['DIR1', 'DIR2']) { laStr(3, 31, s); I.li(4, 0x1ff); bl(STUB.mkdir); I.ld(2, 40); }
++for (const s of ['DIR1', 'DIR2']) { laStr(3, 31, s); I.li(4, 0x1ff); callf(STUB.mkdir); }
+ I.ld(31, 120); I.ld(0, 144); I.mtlr0(); I.addi(1, 1, 128); I.blr();
+ 
+-// ---- remember(std::string* ruta): guarda el nombre base en autoload.txt
+-L('remember');
+-I.stdu(1, -160); I.mflr(0); I.std(0, 176); I.std(30, 136); I.std(31, 144);
+-I.lwz(4, 24, 3); I.cmplwi(4, 16); blt('rm_inline');
+-I.lwz(30, 4, 3); b('rm_got');
+-L('rm_inline'); I.addi(30, 3, 4);
+-L('rm_got'); I.addi(30, 30, 33);
+-laBase(31);
+-laStr(3, 31, 'AUTO'); I.li(4, 0x241); I.addi(5, 1, 112); I.li(6, 0); I.li(7, 0);
+-bl(STUB.open); I.ld(2, 40);
+-I.cmpwi(3, 0); bne('rm_out');
+-I.mr(4, 30); I.li(5, 0);
+-L('rm_len'); I.lbzx(0, 4, 5); I.cmpwi(0, 0); beq('rm_lend'); I.addi(5, 5, 1); b('rm_len');
+-L('rm_lend'); I.lwz(3, 112, 1); I.extsw(3, 3); I.addi(6, 1, 120); bl(STUB.write); I.ld(2, 40);
+-I.lwz(3, 112, 1); I.extsw(3, 3); bl(STUB.close); I.ld(2, 40);
+-L('rm_out'); I.ld(30, 136); I.ld(31, 144); I.ld(0, 176); I.mtlr0(); I.addi(1, 1, 160); I.blr();
+-
+-// ---- w_save / w_load
+-for (const [name, target, ensure] of [['w_save', WRITEFILE, true], ['w_load', READFILE, false]]) {
++// Los dos callbacks comparten el formato binario historico de 1004 bytes.
++const profileDir = "/dev_hdd0/tmp/Eternal_Engine/MW3";
++const profileBackupDir = profileDir + "/.profiles_backup";
++const profileFrame = 0x5c0, profileBuffer = 112, backupBuffer = 1120, backupPathMax = 320;
++const PROFILE_OK = 1, PROFILE_MISSING = 2, PROFILE_WRONG_SIZE = 3;
++chk(PROFILE_SIZE % 4 === 0, 'tamano del perfil sin alinear');
++chk(profileBuffer + PROFILE_SIZE + 1 <= backupBuffer, 'buffers de perfil superpuestos');
++chk(backupBuffer + backupPathMax <= profileFrame - 32, 'ruta de respaldo fuera del marco');
++
++function beginProfile() {
++  I.stdu(1, -profileFrame); I.mflr(0); I.std(0, profileFrame + 16);
++  I.std(30, profileFrame - 24); I.std(31, profileFrame - 16);
++}
++
++function endProfile() {
++  I.ld(30, profileFrame - 24); I.ld(31, profileFrame - 16);
++  I.ld(0, profileFrame + 16); I.mtlr0(); I.addi(1, 1, profileFrame); I.blr();
++}
++
++// Devuelve el nombre C de la cadena que prepara el menu.
++L('profile_path');
++I.lwz(4, 24, 3); I.cmplwi(4, 16); blt('pp_inline');
++I.lwz(3, 4, 3); I.blr();
++L('pp_inline'); I.addi(3, 3, 4); I.rldicl(3, 3, 0, 32); I.blr();
++
++// Conserva el nombre del archivo en una subcarpeta que el menu no lista.
++L('profile_backup_path');
++I.stdu(1, -112); I.mflr(0); I.std(0, 128);
++I.mr(5, 3); I.mr(6, 4);
++laBase(12);
++laStr(7, 12, 'PROFILE_PREFIX');
++L('pb_check_prefix');
++I.lbz(8, 0, 7); I.cmpwi(8, 0); beq('pb_copy_prefix');
++I.lbz(9, 0, 5); I.cmpw(8, 9); bne('pb_bad');
++I.addi(7, 7, 1); I.addi(5, 5, 1); b('pb_check_prefix');
++L('pb_copy_prefix');
++I.lbz(8, 0, 5); I.cmpwi(8, 0); beq('pb_bad');
++laStr(7, 12, 'BACKUP_DIR');
++L('pb_dir_loop');
++I.lbz(8, 0, 7); I.cmpwi(8, 0); beq('pb_separator');
++I.stb(8, 0, 6); I.addi(7, 7, 1); I.addi(6, 6, 1); b('pb_dir_loop');
++L('pb_separator'); I.li(8, 47); I.stb(8, 0, 6); I.addi(6, 6, 1);
++I.addi(7, 4, backupPathMax);
++L('pb_copy_name');
++I.cmplw(6, 7); bge('pb_bad');
++I.lbz(8, 0, 5);
++I.cmpwi(8, 47); beq('pb_bad');
++I.stb(8, 0, 6); I.cmpwi(8, 0); beq('pb_suffix');
++I.addi(5, 5, 1); I.addi(6, 6, 1); b('pb_copy_name');
++L('pb_suffix');
++// Exige la extension .bin y un nombre de archivo sin separadores.
++I.addi(7, 4, profileBackupDir.length + 5);
++I.cmplw(6, 7); blt('pb_bad');
++for (const [i, char] of [...'.bin'].entries()) {
++  I.lbz(8, i - 4, 6);
++  if (i !== 0) I.ori(8, 8, 0x20);
++  I.cmpwi(8, char.charCodeAt(0)); bne('pb_bad');
++}
++I.mr(3, 4); b('pb_out');
++L('pb_bad'); I.li(3, 0);
++L('pb_out');
++I.ld(0, 128); I.mtlr0(); I.addi(1, 1, 112); I.blr();
++
++// Una lectura debe terminar al byte 1004. Una escritura debe transferir
++// los 1004 bytes. En ambos casos comprueba tambien abrir y cerrar el archivo.
++for (const [name, operation, flags, requestSize] of [
++  ['read_profile_file', STUB.read, 0, PROFILE_SIZE + 1],
++  ['write_profile_file', STUB.write, 0x241, PROFILE_SIZE],
++]) {
++  const fdSlot = 112, countSlot = 120;
++  const isRead = operation === STUB.read;
+   L(name);
+-  I.stdu(1, -160); I.mflr(0); I.std(0, 176); I.std(3, 112); I.std(4, 120); I.std(5, 128);
+-  if (ensure) { bl('ensure'); I.ld(3, 112); I.ld(4, 120); I.ld(5, 128); }
+-  bl(target); I.std(3, 136);
+-  I.cmpwi(3, 0); beq(name + '_ret');
+-  I.ld(3, 112); bl('remember');
+-  L(name + '_ret'); I.ld(3, 136); I.ld(0, 176); I.mtlr0(); I.addi(1, 1, 160); I.blr();
++  I.stdu(1, -160); I.mflr(0); I.std(0, 176); I.std(29, 136); I.std(30, 144); I.std(31, 152);
++  I.li(29, 0); I.mr(30, 4);
++  I.li(4, flags); I.addi(5, 1, fdSlot); I.li(6, 0); I.li(7, 0);
++  callf(STUB.open);
++  I.cmpwi(3, 0);
++  if (isRead) {
++    beq(name + '_opened');
++    I.lis(4, 0x8001); I.ori(4, 4, 6); // CELL_ENOENT
++    I.cmpw(3, 4); bne(name + '_out');
++    I.li(29, PROFILE_MISSING); b(name + '_out');
++    L(name + '_opened');
++  } else bne(name + '_out');
++  I.lwz(31, fdSlot, 1); I.extsw(31, 31);
++  I.li(0, 0); I.std(0, countSlot);
++  I.mr(3, 31); I.mr(4, 30); I.li(5, requestSize); I.addi(6, 1, countSlot);
++  callf(operation);
++  I.cmpwi(3, 0); bne(name + '_close');
++  I.ld(4, countSlot); I.cmpdi(4, PROFILE_SIZE);
++  if (isRead) I.li(29, PROFILE_WRONG_SIZE);
++  bne(name + '_close');
++  I.li(29, PROFILE_OK);
++  L(name + '_close');
++  I.mr(3, 31); callf(STUB.close);
++  I.cmpwi(3, 0); beq(name + '_out');
++  I.li(29, 0);
++  L(name + '_out');
++  I.mr(3, 29);
++  I.ld(29, 136); I.ld(30, 144); I.ld(31, 152);
++  I.ld(0, 176); I.mtlr0(); I.addi(1, 1, 160); I.blr();
+ }
+ 
++L('w_save');
++beginProfile();
++I.mr(30, 4);
++I.cmpwi(3, 0); beq('wp_failed');
++I.cmpwi(30, 0); beq('wp_failed');
++I.cmpwi(5, PROFILE_SIZE); bne('wp_failed');
++bl('profile_path'); I.mr(31, 3);
++I.cmpwi(31, 0); beq('wp_failed');
++callf('ensure');
++
++// Antes de truncar un perfil valido, guarda su copia completa.
++// Si la copia falla, deja intacto el perfil activo.
++I.mr(3, 31); I.addi(4, 1, profileBuffer); callf('read_profile_file');
++I.cmpwi(3, 0); beq('wp_failed');
++I.cmpwi(3, PROFILE_OK); bne('wp_write');
++I.mr(3, 31); I.addi(4, 1, backupBuffer); bl('profile_backup_path');
++I.cmpwi(3, 0); beq('wp_failed');
++laBase(12); laStr(3, 12, 'BACKUP_DIR'); I.li(4, 0x1ff); callf(STUB.mkdir);
++I.addi(3, 1, backupBuffer); I.addi(4, 1, profileBuffer); callf('write_profile_file');
++I.cmpwi(3, 0); beq('wp_failed');
++L('wp_write');
++I.mr(3, 31); I.mr(4, 30); callf('write_profile_file');
++b('wp_out');
++L('wp_failed'); I.li(3, 0);
++L('wp_out');
++endProfile();
++
++L('read_profile');
++beginProfile();
++I.mr(30, 4);
++I.cmpwi(3, 0); beq('rp_failed');
++I.cmpwi(30, 0); beq('rp_failed');
++I.cmpwi(5, PROFILE_SIZE); bne('rp_failed');
++bl('profile_path'); I.mr(31, 3);
++I.cmpwi(31, 0); beq('rp_failed');
++I.addi(4, 1, profileBuffer); callf('read_profile_file');
++I.cmpwi(3, PROFILE_OK); beq('rp_apply');
++
++// Si el ultimo guardado quedo incompleto, intenta recuperar el anterior.
++I.mr(3, 31); I.addi(4, 1, backupBuffer); bl('profile_backup_path');
++I.cmpwi(3, 0); beq('rp_failed');
++I.addi(4, 1, profileBuffer); callf('read_profile_file');
++I.cmpwi(3, PROFILE_OK); bne('rp_failed');
++L('rp_apply');
++I.addi(9, 1, profileBuffer); I.mr(10, 30); I.li(7, PROFILE_SIZE / 4);
++L('rp_copy');
++I.lwz(8, 0, 9); I.stw(8, 0, 10); I.addi(9, 9, 4); I.addi(10, 10, 4);
++I.addi(7, 7, -1); I.cmpwi(7, 0); bne('rp_copy');
++b('rp_out');
++L('rp_failed'); I.li(3, 0);
++L('rp_out');
++endProfile();
++
+ // ---- w_list
+ L('w_list');
+ I.stdu(1, -144); I.mflr(0); I.std(0, 160); I.std(3, 112); I.std(4, 120); I.std(5, 128);
+-bl('ensure'); I.ld(3, 112); I.ld(4, 120); I.ld(5, 128); I.ld(0, 160); I.mtlr0(); I.addi(1, 1, 144);
++callf('ensure'); I.ld(3, 112); I.ld(4, 120); I.ld(5, 128); I.ld(0, 160); I.mtlr0(); I.addi(1, 1, 144);
+ b(STUB.opendir);
+ 
+-// ---- logline(r3 = mensaje, r29 = nombre o 0): escribe una linea en autoload_log.txt
+-// marco 0x90; fd en +112 (dentro del marco de 144)
++// ================= autoload (1.9) =================
++// check_name(r3 = nombre) -> r3 = longitud o 0. Hoja: r0, r9-r11.
++// Exige 5..NAME_MAX bytes, sin control ni separadores, y extension .bin.
++L('check_name');
++I.li(9, 0);
++L('cn_loop');
++I.lbzx(10, 3, 9); I.cmpwi(10, 0); beq('cn_end');
++I.cmplwi(10, 0x20); blt('cn_bad');
++I.cmpwi(10, 47); beq('cn_bad'); I.cmpwi(10, 92); beq('cn_bad');
++I.addi(9, 9, 1); I.cmpwi(9, NAME_MAX); bgt('cn_bad');
++b('cn_loop');
++L('cn_end');
++I.cmpwi(9, 5); blt('cn_bad');
++I.add(11, 3, 9);
++for (const [i, char] of [...'.bin'].entries()) {
++  I.lbz(10, i - 4, 11);
++  if (i !== 0) I.ori(10, 10, 0x20);
++  I.cmpwi(10, char.charCodeAt(0)); bne('cn_bad');
++}
++I.mr(3, 9); I.blr();
++L('cn_bad'); I.li(3, 0); I.blr();
++
++// logline(r3 = mensaje, r4 = nombre o 0): una linea en autoload_log.txt.
++// La primera linea de cada arranque trunca el archivo; las demas se anaden.
+ L('logline');
+-I.stdu(1, -144); I.mflr(0); I.std(0, 160); I.std(28, 112); I.std(30, 120); I.std(31, 128);
+-I.std(29, 136);                          // r29 (el nombre) se usa dentro: hay que devolverlo
+-I.mr(30, 3); laBase(31);
+-laStr(3, 31, 'ALOG'); I.li(4, 0x241); I.addi(5, 1, 96); I.li(6, 0); I.li(7, 0);
+-bl(STUB.open); I.ld(2, 40);
++I.stdu(1, -176); I.mflr(0); I.std(0, 192);
++I.std(28, 136); I.std(29, 144); I.std(30, 152); I.std(31, 160);
++I.mr(30, 3); I.mr(29, 4); laBase(31);
++laData(28, LOGSTARTED); I.lwz(0, 0, 28); I.cmpwi(0, 0); bne('lg_append');
++callf('ensure');
++I.li(0, 1); I.stw(0, 0, 28); I.li(4, 0x241); b('lg_open');     // O_WRONLY|O_CREAT|O_TRUNC
++L('lg_append'); I.li(4, 0x441);                                // O_WRONLY|O_CREAT|O_APPEND
++L('lg_open');
++laStr(3, 31, 'ALOG'); I.addi(5, 1, 112); I.li(6, 0); I.li(7, 0); callf(STUB.open);
+ I.cmpwi(3, 0); bne('lg_out');
+-I.mr(28, 30);                           // primero el mensaje
+-L('lg_wr');
+-I.li(5, 0);
+-L('lg_len'); I.lbzx(0, 28, 5); I.cmpwi(0, 0); beq('lg_lend'); I.addi(5, 5, 1); b('lg_len');
+-L('lg_lend'); I.cmpwi(5, 0); beq('lg_next');
+-I.lwz(3, 96, 1); I.extsw(3, 3); I.mr(4, 28); I.addi(6, 1, 104);
+-bl(STUB.write); I.ld(2, 40);
++I.lwz(28, 112, 1); I.extsw(28, 28);
++I.mr(4, 30);
++L('lg_wr'); bl('slen');
++I.cmpwi(5, 0); beq('lg_next');
++I.mr(3, 28); I.addi(6, 1, 120); callf(STUB.write);
+ L('lg_next');
+-I.cmpwi(29, 0); beq('lg_nl');            // luego el nombre, si hay
+-I.mr(28, 29); I.li(29, 0); b('lg_wr');
++I.cmpwi(29, 0); beq('lg_nl');
++I.mr(4, 29); I.li(29, 0); b('lg_wr');
+ L('lg_nl');
+-laStr(4, 31, 'NL'); I.lwz(3, 96, 1); I.extsw(3, 3); I.li(5, 1); I.addi(6, 1, 104);
+-bl(STUB.write); I.ld(2, 40);
+-I.lwz(3, 96, 1); I.extsw(3, 3); bl(STUB.close); I.ld(2, 40);
+-L('lg_out'); I.ld(28, 112); I.ld(29, 136); I.ld(30, 120); I.ld(31, 128); I.ld(0, 160); I.mtlr0(); I.addi(1, 1, 144); I.blr();
+-
+-// ---- w_frame: autoload una sola vez y luego salta a la funcion original.
+-// Va en el callback de fotograma del MENU (0x2802c), igual que la 1.0 que
+-// convivia con RCE.  NO va en el hilo "Async Scheduler": ahi corren las
+-// protecciones anti-RCE y meter la carga de perfil (E/S + LOADCFG) en ese
+-// hilo justo al entrar en partida colgaba la consola (fallo de la 1.6).
+-// Ademas, aunque los dvars ya existan, se espera un margen de fotogramas
+-// (SETTLE) para no aplicar nada mientras el mapa aun esta cargando.
+-// marco 0x300 | +112 fd | +120 nread | +160 buffer(256) | +432 ruta(256)
++laStr(4, 31, 'NL'); I.mr(3, 28); I.li(5, 1); I.addi(6, 1, 120); callf(STUB.write);
++I.mr(3, 28); callf(STUB.close);
++L('lg_out');
++I.ld(28, 136); I.ld(29, 144); I.ld(30, 152); I.ld(31, 160);
++I.ld(0, 192); I.mtlr0(); I.addi(1, 1, 176); I.blr();
++
++// write_auto(r3 = 1 marca "#" / 0 limpio) -> r3 = 1 si escribio AUTONAME entero.
++L('write_auto');
++I.stdu(1, -160); I.mflr(0); I.std(0, 176); I.std(29, 128); I.std(30, 136); I.std(31, 144);
++I.mr(29, 3); I.li(30, 0); laBase(31);
++laStr(3, 31, 'AUTO'); I.li(4, 0x241); I.addi(5, 1, 112); I.li(6, 0); I.li(7, 0); callf(STUB.open);
++I.cmpwi(3, 0); bne('wa_out');
++I.cmpwi(29, 0); beq('wa_name');
++I.lwz(3, 112, 1); I.extsw(3, 3); laStr(4, 31, 'HASH'); I.li(5, 1); I.addi(6, 1, 120); callf(STUB.write);
++I.cmpwi(3, 0); bne('wa_close');
++I.ld(0, 120); I.cmpdi(0, 1); bne('wa_close');
++L('wa_name');
++laData(4, AUTONAME); bl('slen'); I.mr(29, 5);
++I.lwz(3, 112, 1); I.extsw(3, 3); I.addi(6, 1, 120); callf(STUB.write);
++I.cmpwi(3, 0); bne('wa_close');
++I.ld(0, 120); I.cmpd(0, 29); bne('wa_close');
++I.li(30, 1);
++L('wa_close');
++I.lwz(3, 112, 1); I.extsw(3, 3); callf(STUB.close);
++I.cmpwi(3, 0); beq('wa_out');
++I.li(30, 0);
++L('wa_out');
++I.mr(3, 30);
++I.ld(29, 128); I.ld(30, 136); I.ld(31, 144); I.ld(0, 176); I.mtlr0(); I.addi(1, 1, 160); I.blr();
++
++// remember(r3 = std::string* ruta): tras guardar/cargar A MANO apunta el perfil
++// en autoload.txt (sin marca) y cancela la vigilancia. No actua durante el autoload.
++L('remember');
++I.stdu(1, -144); I.mflr(0); I.std(0, 160); I.std(30, 120); I.std(31, 128);
++laData(30, AUTOBUSY); I.lwz(0, 0, 30); I.cmpwi(0, 0); bne('rm_out');
++bl('profile_path');
++I.cmpwi(3, 0); beq('rm_out');
++laBase(12); laStr(7, 12, 'PROFILE_PREFIX');
++L('rm_pre');
++I.lbz(8, 0, 7); I.cmpwi(8, 0); beq('rm_name');
++I.lbz(9, 0, 3); I.cmpw(8, 9); bne('rm_out');
++I.addi(7, 7, 1); I.addi(3, 3, 1); b('rm_pre');
++L('rm_name');
++I.mr(31, 3); bl('check_name');
++I.cmpwi(3, 0); beq('rm_out');
++laData(5, AUTONAME);
++L('rm_cp'); I.lbz(0, 0, 31); I.stb(0, 0, 5); I.addi(31, 31, 1); I.addi(5, 5, 1); I.cmpwi(0, 0); bne('rm_cp');
++laData(5, GUARD); I.li(0, 0); I.stw(0, 0, 5);
++I.li(3, 0); callf('write_auto');
++L('rm_out');
++I.ld(30, 120); I.ld(31, 128); I.ld(0, 160); I.mtlr0(); I.addi(1, 1, 144); I.blr();
++
++// w_load / w_save_rem: la lectura y el guardado validados de 1.8 + remember si van bien.
++for (const [name, target, record] of [['w_load', 'read_profile', true], ['w_save_rem', 'w_save', false]]) {
++  L(name);
++  I.stdu(1, -144); I.mflr(0); I.std(0, 160); I.std(30, 120); I.std(31, 128);
++  I.mr(31, 3);
++  callf(target);
++  I.mr(30, 3);
++  if (record) { laData(4, LASTREAD); I.stw(30, 0, 4); }
++  I.cmpwi(30, 0); beq(name + '_out');
++  I.mr(3, 31); callf('remember');
++  L(name + '_out');
++  I.mr(3, 30);
++  I.ld(30, 120); I.ld(31, 128); I.ld(0, 160); I.mtlr0(); I.addi(1, 1, 144); I.blr();
++}
++
++// w_frame: sustituye a "bl FRAMEFN" en el callback de fotograma del menu.
++// Un solo intento por arranque; despues solo vigila la salvaguarda.
++// marco 208 | +112 fd | +120 bytes leidos | r26-r31 en +144..+184
+ L('w_frame');
+-I.stdu(1, -0x300); I.mflr(0); I.std(0, 0x310);
+-I.std(27, 0x2c0); I.std(28, 0x2c8); I.std(29, 0x2d0); I.std(30, 0x2d8); I.std(31, 0x2e0);
+-I.li(29, 0);
+-laData(27, FLAG); I.lwz(0, 0, 27); I.cmpwi(0, 0); bne('wf_done');
++I.stdu(1, -208); I.mflr(0); I.std(0, 224);
++I.std(26, 144); I.std(27, 152); I.std(28, 160); I.std(29, 168); I.std(30, 176); I.std(31, 184);
++// 2.1: aplica los ajustes de diseno por defecto una sola vez, cuando existe la estructura de ajustes.
++// El perfil del autoload se carga despues y los sobrescribe si existe.
++laData(31, DEFDONE); I.lwz(0, 0, 31); I.cmpwi(0, 0); bne('wf_defok');
++laData(31, SETTINGS); I.lwz(31, 0, 31); I.cmpwi(31, 0); beq('wf_defok');
++for (const [o, v] of DESIGN_F) { const w = fbits(v); I.lis(0, w >>> 16); I.ori(0, 0, w & 0xffff); I.stw(0, o, 31); }
++for (const [o, v] of DESIGN_INT) { I.li(0, v); I.stw(0, o, 31); }
++for (const [o, v] of DESIGN_BYTE) { I.li(0, v); I.stb(0, o, 31); }
++laData(31, BLACKLIST_ADDR); I.li(0, 1); I.stb(0, 0, 31);
++laData(31, DEFDONE); I.li(0, 1); I.stw(0, 0, 31);
++L('wf_defok');
++laData(27, FLAG); I.lwz(0, 0, 27); I.cmpwi(0, 0); bne('wf_guard');
+ laBase(31);
+-I.lis(3, DVAR_FINDVAR >>> 16); I.ori(3, 3, DVAR_FINDVAR & 0xffff); bl(GETOPD); I.mr(30, 3);
++// 1) los dvars que toca la carga deben existir
++I.lis(3, DVAR_FINDVAR >>> 16); I.ori(3, 3, DVAR_FINDVAR & 0xffff); callf(GETOPD); I.mr(30, 3);
+ I.cmpwi(30, 0); beq('wf_done');
+ laStr(28, 31, 'DVARS');
+ L('wf_dv');
+ I.mr(3, 28); callOpd();
+-I.cmpwi(3, 0); bne('wf_dvok');           // falta un dvar: se reintenta en el fotograma siguiente
++I.cmpwi(3, 0); bne('wf_dvok');
+ laData(28, TRIES); I.lwz(11, 0, 28); I.addi(11, 11, 1); I.stw(11, 0, 28);
+-I.cmplwi(11, 1800); ble('wf_done');
+-I.li(0, 1); I.stw(0, 0, 27); laStr(3, 31, 'M_NODVAR'); bl('logline'); b('wf_done');
++I.cmplwi(11, DVAR_TRIES); ble('wf_done');
++I.li(0, 1); I.stw(0, 0, 27);
++laStr(3, 31, 'M_NODVAR'); I.li(4, 0); callf('logline'); b('wf_done');
+ L('wf_dvok');
+ I.addi(28, 28, 32); laStr(4, 31, 'DVARS_END'); I.cmpw(28, 4); blt('wf_dv');
+-// dvars listos: espera un margen de fotogramas para que la partida/menu esten
+-// estables (no aplicar config durante la carga del mapa).
++// 2) margen para que el menu y el juego esten estables
+ laData(28, SETTLE); I.lwz(11, 0, 28); I.addi(11, 11, 1); I.stw(11, 0, 28);
+-I.cmplwi(11, 300); blt('wf_done');
+-I.li(0, 1); I.stw(0, 0, 27);             // a partir de aqui, un solo intento
+-laStr(3, 31, 'AUTO'); I.li(4, 0); I.addi(5, 1, 112); I.li(6, 0); I.li(7, 0);
+-bl(STUB.open); I.ld(2, 40);
++I.cmplwi(11, SETTLE_FRAMES); blt('wf_done');
++I.li(0, 1); I.stw(0, 0, 27);                       // a partir de aqui, un solo intento
++callf(FIXACC);                                    // 2.2: Reparar cuenta al arrancar, una vez
++// 3) leer autoload.txt
++laStr(3, 31, 'AUTO'); I.li(4, 0); I.addi(5, 1, 112); I.li(6, 0); I.li(7, 0); callf(STUB.open);
+ I.cmpwi(3, 0); beq('wf_rd');
+-laStr(3, 31, 'M_NOTXT'); bl('logline'); b('wf_done');
++laStr(3, 31, 'M_NOTXT'); I.li(4, 0); callf('logline'); b('wf_done');
+ L('wf_rd');
+-I.lwz(3, 112, 1); I.extsw(3, 3); I.addi(4, 1, 160); I.li(5, 200); I.addi(6, 1, 120);
+-bl(STUB.read); I.ld(2, 40); I.mr(28, 3);
+-I.lwz(3, 112, 1); I.extsw(3, 3); bl(STUB.close); I.ld(2, 40);
++I.lwz(29, 112, 1); I.extsw(29, 29);
++laData(26, AUTOBUF);
++I.li(0, 0); I.std(0, 120);
++I.mr(3, 29); I.mr(4, 26); I.li(5, 200); I.addi(6, 1, 120); callf(STUB.read); I.mr(28, 3);
++I.mr(3, 29); callf(STUB.close);
+ I.cmpwi(28, 0); beq('wf_trim');
+-laStr(3, 31, 'M_ERD'); bl('logline'); b('wf_done');
+-// recorta: fin de cadena en nread, luego espacios/comillas por la derecha
++laStr(3, 31, 'M_ERD'); I.li(4, 0); callf('logline'); b('wf_done');
++// recorta: fin en lo leido, espacios/comillas por la derecha
+ L('wf_trim');
+-I.ld(5, 120); I.addi(4, 1, 160); I.add(6, 4, 5); I.li(0, 0); I.stb(0, 0, 6);
++I.ld(5, 120); I.cmpldi(5, 200); ble('wf_trim0'); I.li(5, 200);
++L('wf_trim0');
++I.mr(4, 26); I.add(6, 4, 5); I.li(0, 0); I.stb(0, 0, 6);
+ L('wf_tr');
+-I.cmpld(6, 4); ble('wf_trl');
+-I.lbz(7, -1, 6); I.cmplwi(7, 0x20); ble('wf_trc'); I.cmplwi(7, 0x22); beq('wf_trc'); b('wf_trl');
++I.cmpld(6, 4); ble('wf_bom');
++I.lbz(7, -1, 6); I.cmplwi(7, 0x20); ble('wf_trc'); I.cmplwi(7, 0x22); beq('wf_trc'); b('wf_bom');
+ L('wf_trc'); I.addi(6, 6, -1); I.stb(0, 0, 6); b('wf_tr');
+-// ... y por la izquierda (espacios, comillas, BOM UTF-8)
++// BOM UTF-8 (EF BB BF) y espacios/comillas por la izquierda
++L('wf_bom');
++I.lbz(7, 0, 4); I.cmplwi(7, 0xef); bne('wf_trl');
++I.lbz(7, 1, 4); I.cmplwi(7, 0xbb); bne('wf_trl');
++I.lbz(7, 2, 4); I.cmplwi(7, 0xbf); bne('wf_trl');
++I.addi(4, 4, 3);
+ L('wf_trl');
+ I.lbz(7, 0, 4); I.cmpwi(7, 0); beq('wf_empty');
+-I.cmplwi(7, 0x20); ble('wf_adv'); I.cmplwi(7, 0x22); beq('wf_adv'); I.cmplwi(7, 0xbe); bgt('wf_adv');
++I.cmplwi(7, 0x20); ble('wf_adv'); I.cmplwi(7, 0x22); beq('wf_adv');
+ b('wf_name');
+ L('wf_adv'); I.addi(4, 4, 1); b('wf_trl');
+-L('wf_empty'); laStr(3, 31, 'M_EMPTY'); bl('logline'); b('wf_done');
+-// r29 = nombre; agrega ".bin" si falta
++L('wf_empty'); laStr(3, 31, 'M_EMPTY'); I.li(4, 0); callf('logline'); b('wf_done');
++// 4) salvaguarda: "#" = la sesion anterior no confirmo el perfil
+ L('wf_name');
+-I.mr(29, 4); I.li(5, 0);
++I.cmplwi(7, 0x23); bne('wf_name2');
++I.addi(4, 4, 1); laStr(3, 31, 'M_GUARD'); callf('logline'); b('wf_done');
++L('wf_name2');
++I.mr(29, 4);
++I.li(5, 0);
+ L('wf_len'); I.lbzx(0, 29, 5); I.cmpwi(0, 0); beq('wf_lend'); I.addi(5, 5, 1); b('wf_len');
+ L('wf_lend');
+ I.cmpwi(5, 4); blt('wf_app');
+ I.add(6, 29, 5); I.addi(6, 6, -4);
+ I.lbz(7, 0, 6); I.cmplwi(7, 0x2e); bne('wf_app');
+-I.lbz(7, 1, 6); I.cmplwi(7, 0x62); bne('wf_app');
+-I.lbz(7, 2, 6); I.cmplwi(7, 0x69); bne('wf_app');
+-I.lbz(7, 3, 6); I.cmplwi(7, 0x6e); bne('wf_app');
+-b('wf_path');
+-L('wf_app');
++for (const [k, char] of [...'bin'].entries()) { I.lbz(7, k + 1, 6); I.ori(7, 7, 0x20); I.cmplwi(7, char.charCodeAt(0)); bne('wf_app'); }
++b('wf_check');
++L('wf_app');                                       // agrega ".bin" si falta
+ I.add(6, 29, 5);
+-I.li(0, 0x2e); I.stb(0, 0, 6); I.li(0, 0x62); I.stb(0, 1, 6);
+-I.li(0, 0x69); I.stb(0, 2, 6); I.li(0, 0x6e); I.stb(0, 3, 6); I.li(0, 0); I.stb(0, 4, 6);
+-// ruta completa = DIR2 + "/" + nombre  -> comprueba que el perfil existe
++for (const [k, char] of [...'.bin\0'].entries()) { I.li(0, char.charCodeAt(0)); I.stb(0, k, 6); }
++L('wf_check');
++I.mr(3, 29); bl('check_name'); I.cmpwi(3, 0); bne('wf_path');
++laStr(3, 31, 'M_BADNAME'); I.mr(4, 29); callf('logline'); b('wf_done');
++// 5) el perfil debe existir: ruta = DIR2 + "/" + nombre
+ L('wf_path');
+-I.addi(3, 1, 432); laStr(5, 31, 'DIR2');
++laData(3, AUTOPATH); laStr(5, 31, 'DIR2');
+ L('wf_cp1'); I.lbz(0, 0, 5); I.cmpwi(0, 0); beq('wf_cp1e');
+ I.stb(0, 0, 3); I.addi(3, 3, 1); I.addi(5, 5, 1); b('wf_cp1');
+ L('wf_cp1e'); I.li(0, 0x2f); I.stb(0, 0, 3); I.addi(3, 3, 1); I.mr(5, 29);
+ L('wf_cp2'); I.lbz(0, 0, 5); I.stb(0, 0, 3); I.cmpwi(0, 0); beq('wf_cp2e');
+ I.addi(3, 3, 1); I.addi(5, 5, 1); b('wf_cp2');
+ L('wf_cp2e');
+-I.addi(3, 1, 432); I.li(4, 0); I.addi(5, 1, 112); I.li(6, 0); I.li(7, 0);
+-bl(STUB.open); I.ld(2, 40);
+-I.cmpwi(3, 0); beq('wf_go');
+-laStr(3, 31, 'M_NOCFG'); bl('logline'); b('wf_done');
++laData(3, AUTOPATH); I.li(4, 0); I.addi(5, 1, 112); I.li(6, 0); I.li(7, 0); callf(STUB.open);
++I.cmpwi(3, 0); beq('wf_exists');
++laStr(3, 31, 'M_NOCFG'); I.mr(4, 29); callf('logline'); b('wf_done');
++L('wf_exists');
++I.lwz(3, 112, 1); I.extsw(3, 3); callf(STUB.close);
++laData(30, SETTINGS); I.lwz(0, 0, 30); I.cmpwi(0, 0); bne('wf_mark');
++laStr(3, 31, 'M_NOSET'); I.mr(4, 29); callf('logline'); b('wf_done');
++// 6) marca "#nombre" ANTES de aplicar nada; si no se puede marcar, no se carga
++L('wf_mark');
++laData(5, AUTONAME); I.mr(6, 29);
++L('wf_cp3'); I.lbz(0, 0, 6); I.stb(0, 0, 5); I.addi(5, 5, 1); I.addi(6, 6, 1); I.cmpwi(0, 0); bne('wf_cp3');
++I.li(3, 1); callf('write_auto');
++I.cmpwi(3, 0); bne('wf_go');
++laStr(3, 31, 'M_NOMARK'); I.mr(4, 29); callf('logline'); b('wf_done');
++// 7) carga con la funcion de "Cargar perfil"
+ L('wf_go');
+-I.lwz(3, 112, 1); I.extsw(3, 3); bl(STUB.close); I.ld(2, 40);
+-laStr(3, 31, 'M_GO'); bl('logline');     // deja constancia ANTES de cargar
+-laData(30, SETTINGS); I.lwz(0, 0, 30);   // sin estructura de ajustes no se carga nada
+-I.cmpwi(0, 0); beq('wf_nocfg2');
+-laData(30, NAMEPTR);
+-I.lwz(28, 0, 30); I.stw(29, 0, 30);      // perfil seleccionado = nombre del autoload
+-bl(LOADCFG);
+-I.stw(28, 0, 30);
+-laStr(3, 31, 'M_OK'); bl('logline'); b('wf_done');
+-L('wf_nocfg2'); laStr(3, 31, 'M_NOSET'); I.li(29, 0); bl('logline');
++laStr(3, 31, 'M_GO'); I.mr(4, 29); callf('logline');
++laData(26, LASTREAD); I.li(0, -1); I.stw(0, 0, 26);
++laData(28, AUTOBUSY); I.li(0, 1); I.stw(0, 0, 28);
++laData(30, NAMEPTR); I.lwz(27, 0, 30); I.stw(29, 0, 30);
++callf(LOADCFG);
++I.stw(27, 0, 30);
++I.li(0, 0); I.stw(0, 0, 28);
++I.lwz(0, 0, 26); I.cmpwi(0, 1); beq('wf_loaded');
++I.li(3, 0); callf('write_auto');                   // no se aplico nada: se quita la marca
++I.lwz(0, 0, 26); I.cmpwi(0, 0); beq('wf_badprof');
++laStr(3, 31, 'M_NOREAD'); I.mr(4, 29); callf('logline'); b('wf_done');
++L('wf_badprof'); laStr(3, 31, 'M_BADPROF'); I.mr(4, 29); callf('logline'); b('wf_done');
++L('wf_loaded');
++laData(5, GINGAME); I.li(0, 0); I.stw(0, 0, 5);
++laData(5, GTICK); I.li(0, 0); I.stw(0, 0, 5);
++laData(5, GUARD); I.li(0, 1); I.stw(0, 0, 5);
++laStr(3, 31, 'M_OK'); I.mr(4, 29); callf('logline'); b('wf_done');
++// 8) vigilancia: cada GUARD_SAMPLE fotogramas mira cl_ingame; tras GUARD_FRAMES
++//    fotogramas en partida quita la marca de autoload.txt
++L('wf_guard');
++laData(28, GUARD); I.lwz(0, 0, 28); I.cmpwi(0, 1); bne('wf_done');
++laData(29, GTICK); I.lwz(11, 0, 29); I.addi(11, 11, 1); I.stw(11, 0, 29);
++I.cmplwi(11, GUARD_SAMPLE); blt('wf_done');
++I.li(0, 0); I.stw(0, 0, 29);
++laBase(31);
++laData(3, P_INGAME); I.lwz(3, 0, 3);
++I.cmpwi(3, 0); beq('wf_done');
++callf(GETOPD); I.mr(10, 3);
++I.cmpwi(10, 0); beq('wf_done');
++laStr(3, 31, 'INGAME');
++I.std(2, 40); I.lwz(0, 0, 10); I.lwz(2, 4, 10); I.mtctr(0); I.bctrl(); I.ld(2, 40);
++I.cmpwi(3, 0); beq('wf_done');
++laData(29, GINGAME); I.lwz(11, 0, 29); I.addi(11, 11, GUARD_SAMPLE); I.stw(11, 0, 29);
++I.cmplwi(11, GUARD_FRAMES); blt('wf_done');
++I.li(0, 2); I.stw(0, 0, 28);
++I.li(3, 0); callf('write_auto');
++laData(4, AUTONAME);
++I.cmpwi(3, 0); beq('wf_gfail');
++laStr(3, 31, 'M_STABLE'); callf('logline'); b('wf_done');
++L('wf_gfail'); laStr(3, 31, 'M_GFAIL'); callf('logline');
+ L('wf_done');
+-I.ld(27, 0x2c0); I.ld(28, 0x2c8); I.ld(29, 0x2d0); I.ld(30, 0x2d8); I.ld(31, 0x2e0);
+-I.ld(0, 0x310); I.mtlr0(); I.addi(1, 1, 0x300);
++I.ld(26, 144); I.ld(27, 152); I.ld(28, 160); I.ld(29, 168); I.ld(30, 176); I.ld(31, 184);
++I.ld(0, 224); I.mtlr0(); I.addi(1, 1, 208);
+ b(FRAMEFN);
+ 
++// El EBOOT tiene 16 bytes para el nombre. Valida la entrada comun al
++// teclado y al nombre aleatorio antes de llegar al escritor original.
++L('safe_setname');
++I.cmpwi(3, 0); beq('sn_reject');
++I.li(9, 0);
++L('sn_next');
++I.lbzx(10, 3, 9);
++I.cmpwi(10, 0); beq('sn_end');
++I.cmpwi(9, T.MAX_NAME); bge('sn_reject');
++for (const char of T.NAME_PUNCTUATION) {
++  I.cmpwi(10, char.charCodeAt(0)); beq('sn_advance');
++}
++for (const [i, [first, last]] of ['09', 'AZ', 'az'].entries()) {
++  const next = 'sn_range_' + i;
++  I.cmpwi(10, first.charCodeAt(0)); blt('sn_reject');
++  I.cmpwi(10, last.charCodeAt(0)); bgt(next);
++  b('sn_advance');
++  L(next);
++}
++L('sn_reject'); I.blr();
++L('sn_advance'); I.addi(9, 9, 1); b('sn_next');
++L('sn_end'); I.cmpwi(9, 0); beq('sn_reject');
++W(SETNAME_PROLOGUE); b(SETNAME + 4);
++
++// El resultado de buscar una variable puede ser nulo al cargar el perfil.
++// Conserva la instruccion de cada ajuste cuando la variable existe.
++for (const { label, instruction } of DVAR_STORES) {
++  L(label);
++  I.cmpwi(3, 0); beq(label + '_done');
++  W(instruction);
++  L(label + '_done'); I.blr();
++}
++
++// Al restaurar el balanceo se consulta su valor por defecto antes de escribir.
++// Si falta la variable, restaura el TOC y sal sin aplicar un valor alternativo.
++L('read_bob_if_ready');
++I.cmpwi(3, 0); bne('bob_read');
++I.ld(2, 40); b(BOB_EXIT);
++L('bob_read'); W(BOB_READ_ORIG); I.blr();
++
+ // ---- cb_rand: nombre + prestigio + nivel aleatorios
+ L('cb_rand');
+ I.stdu(1, -144); I.mflr(0); I.std(0, 160);
++callf(FIXACC);                                    // 2.2: Reparar cuenta al pulsar Perfil Aleatorio
++laBase(12); laStr(3, 12, 'M_RANDFIX'); I.li(4, 0); callf('logline');   // aviso en autoload_log.txt
+ callf(RANDNAME);
+ callf(RANDPREST);
+ I.mftb(3);
+@@ -325,7 +741,7 @@ I.ld(0, 160); I.mtlr0(); I.addi(1, 1, 144); I.blr();
+ L('w_addopt');
+ I.stdu(1, -160); I.mflr(0); I.std(0, 176); I.std(29, 128); I.std(30, 136); I.std(31, 144);
+ I.mr(31, 3); bl(ADDSUB); I.ld(2, 40);
+-laData(30, OPD);
++laData(30, RANDOM_PROFILE_OPD);
+ W(0x48000005); const cbHere = pc; I.mflr(11); fix.push([pc, 'cbrel', cbHere]); I.addi(11, 11, 0);
+ I.stw(11, 0, 30); I.stw(2, 4, 30);         // OPD = { cb_rand, TOC }
+ I.mr(3, 31); laBase(29); laStr(4, 29, 'RANDOPT'); bl(ADDOPT); I.ld(2, 40);
+@@ -423,7 +839,7 @@ I.add(7, 6, 5); I.addi(7, 7, -1);
+ I.cmpwi(7, T.MAX_NAME); ble('gn_fmt0');
+ laStr(9, 29, 'TPL');                                                   // no cabe: sin adorno
+ L('gn_fmt0'); I.mr(4, 9);
+-laData(31, BUF); I.mr(5, 31); I.addi(7, 31, BUF_MAX);
++laData(31, BUF); I.mr(5, 31); I.addi(7, 31, T.MAX_NAME);
+ L('gn_fmt');
+ I.lbz(0, 0, 4); I.cmpwi(0, 0); beq('gn_fend');
+ I.cmplw(5, 7); bge('gn_fend');
+@@ -446,27 +862,72 @@ I.ld(28, 120); I.ld(29, 128); I.ld(30, 136); I.ld(31, 144); I.ld(0, 192); I.mtlr
+ // Copia el mecanismo de 0x20a08: va(formato, ...) y luego Cbuf_AddText(0, texto).
+ L('w_setname');
+ I.stdu(1, -192); I.mflr(0); I.std(0, 208); I.std(29, 144); I.std(30, 152); I.std(31, 160);
++I.cmpwi(3, 0); beq('ws_out');
+ I.mr(31, 3); callf(SETNAME);
+ laData(30, TAGPTR); I.lwz(30, 0, 30);
+ I.cmpwi(30, 0); beq('ws_out');          // puntero nulo: nada que mandar
+ I.lbz(0, 0, 30); I.cmpwi(0, 0); beq('ws_out');  // insignia VACIA: no mandar \clanAbbrev\\
+                                                // (userinfo con valor vacio -> el juego pone "badinfo")
+ laBase(29);
+-laData(3, P_INGAME); I.lwz(3, 0, 3); callf(GETOPD); I.mr(10, 3);
++laData(3, P_INGAME); I.lwz(3, 0, 3);
++I.cmpwi(3, 0); beq('ws_out');
++callf(GETOPD); I.mr(10, 3);
+ I.cmpwi(10, 0); beq('ws_out');
+ laStr(3, 29, 'INGAME');
+ I.std(2, 40); I.lwz(0, 0, 10); I.lwz(2, 4, 10); I.mtctr(0); I.bctrl(); I.ld(2, 40);
+ I.cmpwi(3, 0); beq('ws_out');                       // fuera de partida no se toca el clan
+-laData(3, P_VA); I.lwz(3, 0, 3); callf(GETOPD); I.mr(10, 3);
++laData(3, P_VA); I.lwz(3, 0, 3);
++I.cmpwi(3, 0); beq('ws_out');
++callf(GETOPD); I.mr(10, 3);
++I.cmpwi(10, 0); beq('ws_out');
+ laStr(3, 29, 'FMT2'); I.mr(4, 31); I.mr(5, 30);
+ I.std(2, 40); I.lwz(0, 0, 10); I.lwz(2, 4, 10); I.mtctr(0); I.bctrl(); I.ld(2, 40);
++I.cmpwi(3, 0); beq('ws_out');
+ I.mr(31, 3);
+-laData(3, P_CBUF); I.lwz(3, 0, 3); callf(GETOPD); I.mr(10, 3);
++laData(3, P_CBUF); I.lwz(3, 0, 3);
++I.cmpwi(3, 0); beq('ws_out');
++callf(GETOPD); I.mr(10, 3);
++I.cmpwi(10, 0); beq('ws_out');
+ I.li(3, 0); I.mr(4, 31);
+ I.std(2, 40); I.lwz(0, 0, 10); I.lwz(2, 4, 10); I.mtctr(0); I.bctrl(); I.ld(2, 40);
+ L('ws_out');
+ I.ld(29, 144); I.ld(30, 152); I.ld(31, 160); I.ld(0, 208); I.mtlr0(); I.addi(1, 1, 192); I.blr();
+ 
++// ---------------- 2.0: anti-congelacion por nombre
++// Entrada: r3 = datos del nombre, r31 = longitud (mismos valores que el bloque "relay").
++// Preserva r6, r9, r10, r11, r31 y la pila. Salida: r3 = puntero al texto, o 0.
++L('an_hook');
++W(0x30610090);                              // addic r3,r1,144 (igual que 0x2c618)
++I.cmplwi(6, 0x10); blt('an_in'); I.ori(3, 11, 0);   // mismo que 0x2c61c-0x2c624
++L('an_in');
++laBase(12);                                 // r12 = BASE del pool
++bl('an_cmd');
++I.cmpwi(3, 0); beq('an_no');
++laData(4, ANTI_TXT); I.stdg(3, 0, 4);
++b(AH_BODY);
++L('an_no');
++W(0x30610090); b(AH_RET);                   // el bloque "relay" original sigue su curso
++
++L('an_txt');                                // sustituye a "addic r30,r5,7412" de 0x2c7f8
++laData(30, ANTI_TXT); I.ldg(30, 0, 30); b(AT_RET);
++
++L('an_cmd');
++laStr(5, 12, 'ANTI_TAB');   // r12 = BASE lo calcula el gancho (laBase usa bl y pisaria el LR)
++L('an_loop');
++I.lwz(4, 0, 5); I.cmpwi(4, -1); beq('an_none');
++I.lwz(7, 4, 5); I.cmpw(7, 31); bne('an_next');
++I.add(4, 4, 12); I.li(8, 0);
++L('an_cmp');
++I.cmpw(8, 31); beq('an_hit');
++I.lbzx(7, 3, 8); I.lbzx(0, 4, 8); I.cmpw(7, 0); bne('an_next');
++I.addi(8, 8, 1); b('an_cmp');
++L('an_hit');
++I.lwz(3, 8, 5); I.add(3, 3, 12); I.blr();
++L('an_next');
++I.addi(5, 5, 12); b('an_loop');
++L('an_none');
++I.li(3, 0); I.blr();
++
+ // ---------------- cadenas del parche
+ const codeEnd = pc;
+ pc = (pc + 15) & ~15;
+@@ -474,18 +935,9 @@ const strs = {};
+ const putStr = (n, s) => { strs[n] = { at: pc, s }; pc += s.length + 1; };
+ L('BASE');
+ putStr('DIR1', '/dev_hdd0/tmp/Eternal_Engine');
+-putStr('DIR2', '/dev_hdd0/tmp/Eternal_Engine/MW3');
+-putStr('AUTO', '/dev_hdd0/tmp/Eternal_Engine/MW3/autoload.txt');
+-putStr('ALOG', '/dev_hdd0/tmp/Eternal_Engine/MW3/autoload_log.txt');
+-putStr('NL', '\n');
+-putStr('M_OK', 'OK perfil cargado: ');
+-putStr('M_NOTXT', 'no existe autoload.txt');
+-putStr('M_ERD', 'error al leer autoload.txt');
+-putStr('M_EMPTY', 'autoload.txt vacio');
+-putStr('M_NOCFG', 'no existe el perfil: ');
+-putStr('M_NODVAR', 'el juego no tenia listos los dvars');
+-putStr('M_GO', 'cargando perfil: ');
+-putStr('M_NOSET', 'el menu aun no tenia sus ajustes');
++putStr('DIR2', profileDir);
++putStr('PROFILE_PREFIX', profileDir + '/');
++putStr('BACKUP_DIR', profileBackupDir);
+ putStr('RANDOPT', 'Perfil Aleatorio');
+ putStr('PERFLBL', 'Mejorar rendimiento');
+ pc = (pc + 15) & ~15;
+@@ -496,11 +948,37 @@ putStr('TPL', T.TPL.join('\0'));                         // adornos (\x01 = el n
+ putStr('TPLTAG', T.TPLTAG.join('\0'));                   // insignia de cada adorno
+ putStr('INGAME', 'cl_ingame');
+ putStr('FMT2', ';userinfo "\\name\\%s\\clanAbbrev\\%s\\');
++putStr('AUTO', profileDir + '/autoload.txt');
++putStr('ALOG', profileDir + '/autoload_log.txt');
++putStr('NL', '\n');
++putStr('HASH', '#');
++putStr('M_GO', 'cargando perfil: ');
++putStr('M_OK', 'OK perfil cargado; se confirma tras ~2 min en partida: ');
++putStr('M_STABLE', 'perfil confirmado, autoload activo: ');
++putStr('M_GFAIL', 'no se pudo quitar la marca de autoload.txt: ');
++putStr('M_GUARD', 'AUTOLOAD OMITIDO: la sesion anterior se corto antes de confirmar el perfil. Carga o guarda un perfil para reactivarlo: ');
++putStr('M_NOTXT', 'no existe autoload.txt (guarda o carga un perfil una vez)');
++putStr('M_ERD', 'error al leer autoload.txt');
++putStr('M_EMPTY', 'autoload.txt vacio');
++putStr('M_BADNAME', 'nombre de perfil no valido en autoload.txt: ');
++putStr('M_NOCFG', 'no existe el perfil: ');
++putStr('M_NOSET', 'el menu aun no tenia sus ajustes: ');
++putStr('M_NODVAR', 'el juego no tenia listos los dvars');
++putStr('M_NOMARK', 'no se pudo marcar autoload.txt; no se carga: ');
++putStr('M_BADPROF', 'perfil incompleto o ilegible; no se aplica: ');
++putStr('M_NOREAD', 'la carga no llego a leer el perfil: ');
++putStr('M_RANDFIX', 'Perfil aleatorio pulsado: Reparar cuenta ejecutado');
+ pc = (pc + 15) & ~15;
+-const DVARS = ['cg_fov', 'r_fog', 'fx_enable', 'bg_weaponBobAmplitudeBase', 'cg_overheadNamesSize', 'cg_hudMapBorderWidth', 'compassMaxRange'];
++for (let i = 0; i < ANTI_NAMES.length; i++) putStr('an_n' + i, ANTI_NAMES[i]);
++putStr('an_n_relay', 'relay');
++putStr('an_t_relay', 'Intento de crash: ^3%s ^7con relay');
++putStr('an_t_gen', 'Intento de crash: ^3%s ^7comando de grupo/sala');
++pc = (pc + 3) & ~3;
++strs.ANTI_TAB = { at: pc, s: null }; pc += 12 * ANTI.length + 4;   // [nombre, longitud, texto] x N + centinela
+ strs.DVARS = { at: pc, s: null };
+ for (const d of DVARS) { chk(d.length < 32, 'dvar len'); strs['dv_' + d] = { at: pc, s: d }; pc += 32; }
+ strs.DVARS_END = { at: pc, s: null };
++pc = (pc + 15) & ~15;
+ chk(pc <= CAVE_END, 'cave overflow ' + pc.toString(16));
+ const BASE = labels.BASE;
+ for (const n of Object.keys(strs)) if (strs[n].s !== null) chk(strs[n].at - BASE < 0x8000, 'str too far ' + n);
+@@ -527,15 +1005,40 @@ const relOff = Number(orig.readBigUInt64BE(relPh + 8)), relSz = Number(orig.read
+ chk(relOff + relSz === orig.length, 'reloc segment last');
+ const f = Buffer.concat([orig, Buffer.alloc(newRelocs.length * 24)]);
+ for (const [a, w] of words) f.writeUInt32BE(w, a + TOFF);
++for (let i = 0; i < ANTI.length; i++) {
++  const e = strs.ANTI_TAB.at + 12 * i;
++  const nameKey = i === 0 ? 'an_n_relay' : 'an_n' + (i - 1);
++  f.writeUInt32BE(strs[nameKey].at - BASE, e + TOFF);
++  f.writeUInt32BE(ANTI[i][0].length, e + 4 + TOFF);
++  f.writeUInt32BE(strs[ANTI[i][1]].at - BASE, e + 8 + TOFF);
++}
++f.writeUInt32BE(0xffffffff, strs.ANTI_TAB.at + 12 * ANTI.length + TOFF);
++const bwd = (from, to) => (0x48000000 | ((to - from) & 0x3fffffc)) >>> 0;
++f.writeUInt32BE(bwd(AH_SITE, labels.an_hook), AH_SITE + TOFF);
++f.writeUInt32BE(bwd(AT_SITE, labels.an_txt), AT_SITE + TOFF);
++{
++  let n = 0;
++  for (let o = relOff; o < relOff + relSz; o += 24) {
++    if (Number(orig.readBigUInt64BE(o)) === AT_SITE + 2) { chk(orig.readUInt32BE(o + 12) === 4, 'tipo de la reloc del texto'); f.writeUInt32BE(0, o + 12); n++; }
++  }
++  chk(n === 1, 'reloc del texto anulada');
++}
+ for (const [, v] of Object.entries(strs)) if (v.s !== null) f.write(v.s + '\0', v.at + TOFF, 'latin1');
+-const site2fn = {};
+-for (const k of ['w_list', 'w_save', 'w_load', 'w_frame', 'w_addopt', 'getname', 'w_perfopt', 'w_setname']) site2fn[k] = labels[k];
+-for (const [site, , fn] of SITES) f.writeUInt32BE(blw(site, site2fn[fn]), site + TOFF);
++SCROLLER_NEW.forEach((v, k) => f.writeUInt32BE(fbits(v), SCROLLER_ADDR + 4 * k + TOFF));
++for (const [site, , fn] of SITES) f.writeUInt32BE(blw(site, labels[fn]), site + TOFF);
++for (const { label, sites } of DVAR_STORES) {
++  for (const site of sites) f.writeUInt32BE(blw(site, labels[label]), site + TOFF);
++}
++f.writeUInt32BE(blw(BOB_READ, labels.read_bob_if_ready), BOB_READ + TOFF);
++f.writeUInt32BE(blw(SETNAME, labels.safe_setname) & ~1, SETNAME + TOFF);
++f.writeUInt32BE(SHAKE_RESTORE_FIXED, SHAKE_RESTORE + TOFF);
+ // creditos: tras el tercer autor, saltar al epilogo (quita el resto de la lista)
+ chk(orig.readUInt32BE(CRED_CUT + TOFF) === 0x63e30000, 'corte de creditos');  // ori r3,r31,0
+ for (const r of P.relocs) chk((r.raddr & ~3) !== CRED_CUT, 'reloc en el corte de creditos');
+ chk(orig.readUInt32BE(CRED_END + TOFF) === 0xe8010090, 'epilogo de creditos');
+ f.writeUInt32BE((0x48000000 | ((CRED_END - CRED_CUT) & 0x3fffffc)) >>> 0, CRED_CUT + TOFF);
++// "Direccion IP": b IP_NEXT en lugar de "ori r3,r31,0"
++f.writeUInt32BE((0x48000000 | ((IP_NEXT - IP_SKIP) & 0x3fffffc)) >>> 0, IP_SKIP + TOFF);
+ newRelocs.forEach((e, i) => {
+   const o = relOff + relSz + i * 24;
+   f.writeBigUInt64BE(BigInt(e.off), o); f.writeUInt16BE(0, o + 8); f[o + 10] = 1; f[o + 11] = 0;
+@@ -582,31 +1085,25 @@ for (const [a, v] of slots) {
+ }
+ // diccionario de nombres (las cadenas que usa el switch 0x20b04)
+ const dict = [...slots.entries()].filter(([, v]) => v.fns.has(0x20b04)).map(([a]) => a).sort((x, y) => x - y);
+-const used = new Set(); let nDict = 0;
+-const PRE = ['El', 'La', 'Don', 'Tito', 'Primo', 'Abuelo', 'Vecino', 'Pana', 'Senor', 'Nano'];
+-const COR = ['Chulo', 'Camper', 'Lagger', 'Patata', 'Chorizo', 'Churro', 'Flan', 'Taco', 'Croqueta', 'Tortilla',
+-  'Pulpo', 'Kebab', 'Chancla', 'Bigote', 'Calvo', 'Jamon', 'Queso', 'Natilla', 'Morcilla', 'Gazpacho',
+-  'Pincho', 'Buñuelo'.replace('ñ', 'n'), 'Rosco', 'Bollo', 'Sopa', 'Fideo', 'Garbanzo', 'Lenteja', 'Pepino', 'Platano'];
+-const NUM = ['', '7', '9', '69', '420', '77', '99', '13', '21', 'X', 'XD', '360', '64'];
+-function* genNames() {
+-  for (const n of T.NAMES) yield n;
+-  for (const num of NUM) for (const c of COR) for (const p of PRE) yield p + c + num;
+-}
+-const gen = genNames();
+-for (const a of dict) {
+-  const cap = capOf(a); let pick = null;
+-  for (let guard = 0; guard < 20000; guard++) {
+-    const n = gen.next(); if (n.done) break;
+-    if (n.value.length <= cap && !used.has(n.value)) { pick = n.value; break; }
+-  }
+-  if (!pick) { console.log('  sin nombre para hueco de ' + cap + ' en ' + X.hex(a)); continue; }
+-  used.add(pick);
+-  if (writeStr(a, pick, cap, 'nombre')) nDict++;
++chk(dict.length === T.NAMES.length, 'numero de huecos del diccionario');
++let nDict = 0;
++for (const [i, a] of dict.entries()) {
++  if (T.NAMES[i] === undefined) break;
++  const cap = capOf(a);
++  const name = T.NAMES[i];
++  const affected = Math.max(slots.get(a).s.length, name.length);
++  const overlaps = P.relocs.some(r => [1, 4, 6].includes(r.type) && r.rdata > a && r.rdata <= a + affected);
++  chk(!overlaps && name.length <= cap, 'hueco de nombre invalido ' + X.hex(a));
++  if (overlaps || name.length > cap) continue;
++  f.fill(0, a + TOFF, a + TOFF + affected + 1);
++  f.write(name, a + TOFF, 'ascii');
++  nDict++;
+ }
++chk(nDict === dict.length, 'diccionario incompleto');
++if (errors) throw new Error('Comprobaciones fallidas: ' + errors);
+ 
+ fs.writeFileSync(outPath, f);
+ console.log('codigo ' + CAVE.toString(16) + '-' + codeEnd.toString(16) + ' | cadenas ' + BASE.toString(16) + '-' + pc.toString(16) +
+-  ' | relocs +' + newRelocs.length + ' | BSS ' + FLAG.toString(16) + '/' + OPD.toString(16));
++  ' | relocs +' + newRelocs.length + ' | BSS +' + BSS_ADD + ' bytes');
+ console.log('traducidas ' + nTr + ' (no caben ' + nBad + ') | nombres ' + nDict + '/' + dict.length);
+-console.log(errors ? 'ERRORES: ' + errors : 'escrito -> ' + outPath + ' (' + f.length + ' bytes)');
+-process.exit(errors ? 1 : 0);
++console.log('escrito -> ' + outPath + ' (' + f.length + ' bytes)');
+diff --git a/texts.js b/texts.js
+index 2b1dde2..bb0a3a9 100644
+--- a/texts.js
++++ b/texts.js
+@@ -237,57 +237,10 @@ const BRANDED = {
+ };
+ 
+ // funny coherent gamer handles (letters + digits), used for "Nombre al azar"
+-const NAMES = [
+-  'ElPapiChulo69', 'ChuletaVeloz7', 'DonPepito420', 'LaAbuelaSniper', 'ManoloElCrack',
+-  'PeroQueHaces9', 'MiPrimoElHost', 'TuMadreEnQuad', 'ElTitoCampero', 'PaquitoNoScope',
+-  'CarnitasFrias', 'JoseElRapido', 'ElPrimoLagger', 'SeniorPatatas', 'ChorizoVolador',
+-  'ElTopoCamper', 'NoMeVesJEJE', 'LoloDesconecta', 'ElGatoAimbot', 'PipasConSal7',
+-  'ElPanaderoMW3', 'TacoConPlomo', 'ElPulpoAsesino', 'CafeSinAzucar', 'ElCuniaoPro',
+-  'MamaDiceNo', 'ElBecarioPro', 'ChanclaVoladora', 'TioDelKebab', 'AjoYAgua12',
+-  'ElPrimoDeLag', 'PatataCaliente', 'SopaDePlomo', 'ElVecinoRuido', 'MiGatoJuega',
+-  'ElReyDelSofa', 'DonCamperon', 'TortillaDeLag', 'ElFlanAsesino', 'PimientoLoco',
+-  'ElPanConAjo', 'RositaLaSniper', 'ElTitoWifi', 'MandoSinPilas', 'PepeElHacker',
+-  'LaDonaCamper', 'ElNietoTryhard', 'CocheDeLinea', 'ElPrimoNoob', 'ChurroConPlomo',
+-  'ElPerroSnipes', 'MiCunadoHost', 'BocadilloPro', 'ElTostadorMW3', 'SardinaVeloz',
+-  'ElAbueloLento', 'TuPrimoElGood', 'PaellaMortal', 'ElPollitoPio7', 'BigoteDeOro',
+-  'ElCalvoVeloz', 'MortadelaPro', 'ElTitoFiltro', 'LaVecinaGrita', 'JamonSerrano9',
+-  'ElPrimoTonto', 'SillaRotaMW3', 'ElPerroDeAl', 'MaizFritoPro', 'ElGordoVeloz',
+-  'MiAbuelaMejor', 'ElPolloFrito', 'DonPlomoLoco', 'ElQuesoMortal', 'NataConLag',
+-  'ElBarrenderoX', 'FregonaVeloz', 'ElTitoCrash', 'MandoPegajoso', 'PepitoGrillo7',
+-  'ElMecanicoPro', 'TuberiaRota', 'ElFontanero69', 'LlaveInglesa', 'MartilloLoco',
+-  'ElCarteroMW3', 'SelloMojado', 'ElBasureroPro', 'BolsaDeLag', 'EscobaVeloz',
+-  'ElTaxistaLoco', 'TaximetroPro', 'ElBuseroMW3', 'VolanteRoto', 'RuedaPinchada',
+-  'ElPanaderoX7', 'BarraDePlomo', 'ElReposteroPro', 'TartaExplosiva', 'MerengueLoco',
+-  'ElCarniceroX', 'FiletePro69', 'ElPescaderoMW', 'AtunConPlomo', 'MejillonLoco',
+-  'ElFruteroPro', 'SandiaVoladora', 'ElMeloconLoco', 'PlatanoVeloz', 'NaranjaMortal',
+-  'ElLecheroX7', 'YogurCaducado', 'ElQuesoVeloz', 'MantequillaPro', 'NatillasLocas',
+-  'ElCocineroMW3', 'SartenMortal', 'OllaExpress69', 'CucharaVeloz', 'TenedorLoco',
+-  'ElCamareroPro', 'BandejaRota', 'ElBarmanMW3', 'CubitoDeLag', 'PajitaMortal',
+-  'ElPorteroX7', 'LlaveMaestra', 'ElVigilanteP', 'LinternaLoca', 'SilbatoVeloz',
+-  'ElProfeDeMW3', 'TizaMortal69', 'PizarraRota', 'MochilaLoca', 'GomaDeBorrar',
+-  'ElMedicoPro', 'JeringaVeloz', 'TiritaMortal', 'PastillaLoca', 'JarabeDeLag',
+-  'ElDentistaX7', 'MuelaPicada', 'ElBarberoPro', 'TijeraVeloz', 'PeineRoto69',
+-  'ElSastreMW3', 'AgujaMortal', 'BotonSuelto', 'CremalleraPro', 'CalcetinLoco',
+-  'ElZapateroX', 'CordonRoto', 'ChanclaMortal', 'BotaDeAgua7', 'PantuflaPro',
+-  'ElJardineroX', 'MangueraLoca', 'RastrilloPro', 'MacetaVoladora', 'CactusMortal',
+-  'ElPintorMW3', 'BrochaVeloz', 'RodilloLoco', 'PinturaFresca', 'EscaleraRota',
+-  'ElElectricoX', 'CableSuelto', 'EnchufeLoco', 'BombillaPro7', 'FusibleRoto',
+-  'ElAlbanilMW3', 'LadrilloLoco', 'CementoPro69', 'PaletaVeloz', 'NivelTorcido',
+-  'ElSoldadorX7', 'ChispaMortal', 'TuercaLoca', 'TornilloPro', 'ArandelaVeloz',
+-  'ElMinero420', 'PicoMortal', 'CascoAbollado', 'VagonetaPro', 'CarbonLoco',
+-  'ElPastorMW3', 'OvejaVeloz', 'CencerroPro', 'PerroCarea', 'LanaMortal7',
+-  'ElGranjeroX', 'TractorLoco', 'GallinaPro69', 'HuevoFritoMW', 'CerdoVeloz',
+-  'ElApicultorX', 'AbejaMortal', 'MielConLag', 'PanalRoto7', 'AguijonPro',
+-  'ElPescadorX7', 'CanaRota', 'AnzueloLoco', 'RedMortal69', 'BoyaVeloz',
+-  'ElCazadorMW3', 'ReclamoPro', 'CartuchoLoco', 'MonteriaX7', 'PerdizVeloz',
+-  'ElArbitroX', 'TarjetaRoja', 'SilbatoPro69', 'BanderinLoco', 'PenaltiMortal',
+-  'ElPorteroPro', 'GuanteRoto', 'LarguerolLoco', 'RedDelGol7', 'BalonPinchado',
+-];
+-
+ // ------------------------------------------------------------------ v4 (1.5)
+-const VERSION = '1.7';
++const VERSION = '2.0';
+ // autores nuevos del proyecto (sustituyen a toda la lista original de creditos)
+-const AUTHORS = ['Christianlg97', 'xXFreshZx', 'Xx.-Gio-.xX'];
++const AUTHORS = ['XxKnario97xX', 'xXFreshZx', 'Xx.-Gio-.xX'];
+ 
+ // Los bytes 0x01-0x1f son los iconos de boton del motor (no son texto).
+ // Se copian tal cual; solo cambia lo que hay alrededor.
+@@ -353,27 +306,102 @@ const MAX_TAG = 4;     // insignia de clan de MW3
+ // Juego de caracteres permitido: lo que Windows acepta en el nombre de una carpeta,
+ // sin los que ademas son peligrosos aqui (; separa comandos, % es de formato,
+ // los corchetes rompian el nombre).
+-const OKCHARS = /^[A-Za-z0-9 _.!()'+&~#@=-]*$/;
+-
+-// Nombres fijos del equipo. Lo que iba entre corchetes pasa a la insignia de clan,
+-// que es donde el juego lo acepta; el resto es el nombre, recortado a 15.
+ const HARD = [
+-  ['Ebut', 'Quen38'], ['RTX', '4060tiByChusta'], ['AVDA', 'LomoCargado'], ['AVDA', 'ChknCroissant'],
+-  ['MBR', 'BestRufusFormat'], ['BfBf', 'EmpujeYtal'], ['Dsrt', 'CatRaider'], ['CAT', 'RaidVentana'],
+-  ['NIX', 'AhMisHuevos!'], ['GDie', 'BocaNegrer4Ever'], ['', 'HazElBien'], ['CLG', 'PantallaNegra21'],
+-  ['PS3', 'NecTokinBurned'], ['PS3', 'TantalioCond'], ['PS3', 'PS5Controller'], ['', 'VentanaFict81'],
+-  ['', 'BuffaEnVentana'], ['', 'BuffadaEnAlAzif'], ['', 'BuffaYpegatina'], ['Ms', 'DbufadaYNauseas'],
+-  ['BRO', 'UchikenedOUT'], ['MRMT', 'Central'], ['', 'LadonYBasuras'], ['', 'AndresAgua11'],
+-  ['GVG', 'MallByTomex'], ['OS', 'Tomex'], ['NATE', 'Gentile'], ['TUC', 'AramELPodrido'],
+-  ['', 'PunosDeAndony'], ['IOT', 'EleTeEseCe'], ['MV', 'SoyUnMierdaYTal'], ['MV', 'SoyUnBasura'],
+-  ['MV', 'DiscordMuerto'], ['CLG', 'NubarraByQwen'], ['', 'IninimbutCtrl'], ['', 'HillilyoMarro'],
+-  ['VOX', 'MoriocansFuera'], ['PS03', 'TrainOptimizer'], ['', 'ApagaEsaPley!'], ['', 'FumabaPatria16'],
++  ['Ebut','Quen-SinSSD38'],
++  ['RTX','Chusta-4060ti'],
++  ['AVDA','Lomo-Turbo23'],
++  ['AVDA','Croissant-Pollo'],
++  ['MBR','Gio-Rufus.exe'],
++  ['BfBf','Empuje-99CV'],
++  ['Dsrt','Gato-SinAgua7'],
++  ['CAT','Gato-AltF4'],
++  ['NIX','Tortilla-Ninja'],
++  ['GDie','Boca-Turbo9000'],
++  ['','HazBien-Corre69'],
++  ['CLG','Pantalla-0FPS'],
++  ['PS3','Tokin-AlHorno'],
++  ['PS3','Tantalio-Frito'],
++  ['PS3','Mando-Polizon5'],
++  ['','Ventana-404'],
++  ['','Sopla-Windows7'],
++  ['','Buffa-SinWifi'],
++  ['','Buffa-Pegote2'],
++  ['Ms','Bufido-360'],
++  ['BRO','Pollo-OUT69'],
++  ['MRMT','Central-Tupper'],
++  ['','Ladon-Recicla7'],
++  ['','Andres-SinHielo'],
++  ['GVG','Tomex-DelBazar'],
++  ['OS','Tomex-SinDLC'],
++  ['NATE','Gentile-AlDente'],
++  ['TUC','Aram-Caducado7'],
++  ['','Andony-Punet4zo'],
++  ['IOT','LTS-CDeTupper'],
++  ['MV','Machaca-Patata'],
++  ['MV','Cubo-ConCrocs'],
++  ['MV','Discord-ZZZ99'],
++  ['CLG','Ebut-FlipFlop'],
++  ['','Pulsador-0Pil4s'],
++  ['','Marro-EnBata7'],
++  ['VOX','Moriocans-AFK'],
++  ['PS03','Tren-SinFrenos'],
++  ['','Apaga-LaPley3'],
++  ['','Patria-Humo16'],
++  ['PS3','Mando-DelSofa'],
++  ['LAN','Wifi-EnCholas7'],
++  ['CPU','Forgeno-Nube69'],
++  ['USB','Visnado-USBdOro'],
++  ['FPS','LossLess-0FPS'],
++  ['HDD','Disco-CRC17'],
++  ['PS3','Bip-Bip-YLOD'],
++  ['CRT','Tubo-ConBigote'],
++  ['XMB','Cua-FlagsOFF'],
++  ['PS3','Pitido-Triple3'],
++  ['RAM','RAM-DePez8GB'],
++  ['PAL','PAL-Mojo69'],
++];
++
++const NAMES = [
++  'Shadow_Hunter', 'NoScope_Kid', 'Frag-Master', 'ColdSteel', 'Ghost_Recon', 'SilentWolf',
++  'Viper-X', 'IronSniper', 'Maverick_7', 'Reaper_IV', 'BlazeKing', 'DarkKnight',
++  'Nightmare-88', 'Iceman_95', 'ToxicRaven', 'StormRider', 'PyroTank', 'Ace-Hunter',
++  'LoneWolf_09', 'HeadHunter', 'CrimsonEye', 'SniperAce', 'RogueAgent', 'TacticalDog',
++  'VortexX', 'ShadowFox', 'DrFrag', 'Predator-7', 'SkullCrush', 'RazorBlade',
++  'ThunderJaw', 'PhantomOps', 'Gh0stRider', 'Sn1perElite', 'xDarkWolf', 'BoomBoom99',
++  'CamperKing', 'TryhardPro', 'NoobSlayer', 'Juggernaut', 'VenomStrike', 'IceBreaker',
++  'Hellhound6', 'MadMax77', 'KillSwitch', 'BulldogBR', 'RecoilPro', 'Pr0Gamer',
++  'xXSlayerXx', 'Kr0nos_', 'Zer0Cool', 'HavocLord', 'Spectre_09', 'GrimReaper',
++  'Blackout5', 'PhoenixRise', 'Wolfpack7', 'CobraStrike', 'DesertEagle', 'RangerDan',
++  'HawkEye', 'SavagePig', 'BomberX', 'NinjaCat', 'CrispyTaco', 'SquadLeader',
++  'Overkill_', 'Raptor-07', 'DeathDealer', 'Mongoose_', 'ApexPredator', 'StealthOps',
++  'RamboJr', 'xXNoobXx', 'ShotgunSam', 'LockNLoad', 'GhostyBoi', 'BigBoss13',
++  'ColdBlooded', 'Alex_92', 'Marco-K', 'Lucas-22', 'MikeOps', 'Tomas_99',
++  'DaniMW3', 'Pablo-88', 'Jorge_TV', 'Nacho_PRO', 'Kiko-Sniper', 'Xavi_Frag',
++  'Javi-Kill', 'Ruben99', 'Sergio_X', 'Hugo-Mate', 'Diego_7', 'Adrian-GG',
++  'Ivan_Dark', 'Oscar_BR', 'Ferran-K', 'Mateo_11', 'Bruno-R', 'Leo_Stealth',
++  'Dylan-0', 'Ethan_Ops', 'Logan_TF', 'Mason-Gg', 'Noah_Kill', 'Liam-Sniper',
++  'Jake_Frag', 'Ryan-Bolt', 'Tyler_X', 'Kevin-Ace', 'Brian_07', 'Eric-Stryker',
++  'Jason_Hawk', 'Dave-Thunder', 'Chris_Stone', 'Matt-Reaper', 'Josh_Vortex', 'Andy-Shadow',
++  'Nick_Hellfire', 'Sam-Havoc', 'Ben_Inferno', 'Tim-Cyborg', 'Kyle_Viper', 'Adam-Ghost',
++  'Joey_Storm', 'Eddie-Lock', 'Vinny_99', 'Rocco-Rage', 'Tony_Blaze', 'Frankie-Ops',
++  'Danny_Glock', 'Gino-Kill', 'Luca_Apex', 'Enzo-Ninja', 'Marcus_RL', 'Rafa-Tryhard',
++  'Cesar_Pro', 'Nico-Sniper', 'Victor_Ghost', 'Alvaro-7', 'Pedro_Hunter', 'Ruben-Ace',
++  'Iker_Bolt', 'Unai-Sky', 'Aitor_Frag', 'Gorka-Dark', 'Mikel_Steel', 'Asier-Raptor',
++  'Xabi_Storm', 'Ander-Fox', 'Jon_Tank', 'Igor-Drone', 'Raul_Cobra', 'Sito-Vortex',
++  'Quique-GG', 'Paco_Sniper', 'Manu-Ops', 'Toni_Havoc', 'Lalo-Hunter', 'Chino_Fox',
++  'Pepe-Blaze', 'Rubi_Ninja', 'Maite-Ace', 'Nerea_Ghost', 'Lucia-Sniper', 'Carmen_X',
++  'Paula-Frag', 'Sofi_Storm', 'Vale-Kill', 'Claudia_7', 'Irene-Dark', 'Elena_Wolf',
++  'Noelia-Viper', 'Sara_Reaper', 'Alba-Blaze', 'Rocio_Ace', 'Ines-Hawk', 'Julia_Frag',
++  'Carla-Ops', 'Marta_Glitch', 'Aroa-Storm', 'Miriam_K', 'Laura-Bolt', 'Estefi_Pro',
++  'Patri-Ghost', 'Yaiza_Sniper', 'Naiara-7', 'Ainhoa_Sky', 'Ruth-Havoc', 'Lorena_Tank',
++  'Silvia-Gunner', 'Berta_Nova', 'Fatima-Ace', 'Amira_Flame', 'Yasmin-Ops', 'Sultan_07',
++  'Omar-Ghost', 'Karim_Viper', 'Tarik-Blaze',
+ ];
+ 
+ // Adornos del nombre del diccionario (\x01 = el nombre) y la insignia que los acompana.
+ // Si el nombre adornado se pasa de MAX_NAME, el parche usa el adorno vacio.
+ const TPL = [
+-  '\x01', '\x01', 'xX\x01Xx', 'xX_\x01_Xx', '_.-\x01-.', '\x01' + '66',
++  '\x01', '\x01', 'xX\x01Xx', 'xX_\x01_Xx', '-\x01-', '\x01' + '66',
+   '\x01_69', '\x01xD', '\x01', '\x01', 'xX\x01Xx', '\x01' + '66',
+ ];
+ const TPLTAG = [
+@@ -381,16 +409,37 @@ const TPLTAG = [
+   '', '', 'Kink', 'KinK', 'Kink', 'KinK',
+ ];
+ 
+-// ---- comprobaciones de los limites al construir el parche
+-for (const [t, n] of HARD) {
+-  if (t.length > MAX_TAG) throw new Error('insignia larga: ' + t);
+-  if (n.length > MAX_NAME) throw new Error('nombre largo: ' + n);
+-  if (!OKCHARS.test(t) || !OKCHARS.test(n)) throw new Error('caracter invalido: ' + t + '/' + n);
++const NAME_PUNCTUATION = ' _.-';
++const isNameChar = char => /^[A-Za-z0-9]$/.test(char) || NAME_PUNCTUATION.includes(char);
++const checkName = name => {
++  if (name.length === 0 || name.length > MAX_NAME || ![...name].every(isNameChar)) {
++    throw new Error('Nombre invalido: ' + JSON.stringify(name));
++  }
++};
++const checkTag = tag => {
++  if (tag.length > MAX_TAG || /[^A-Za-z0-9]/.test(tag)) {
++    throw new Error('Insignia invalida: ' + JSON.stringify(tag));
++  }
++};
++const hardNames = HARD.map(([tag, name]) => { checkTag(tag); checkName(name); return name; });
++const allNames = [...hardNames, ...NAMES];
++allNames.forEach(checkName);
++if (new Set(allNames.map(name => name.toLowerCase())).size !== allNames.length) {
++  throw new Error('El repertorio de nombres contiene duplicados');
+ }
+-for (let i = 0; i < TPL.length; i++) {
+-  if (TPLTAG[i].length > MAX_TAG) throw new Error('insignia larga: ' + TPLTAG[i]);
+-  if (!OKCHARS.test(TPL[i].replace('\x01', '')) || !OKCHARS.test(TPLTAG[i])) throw new Error('adorno invalido: ' + TPL[i]);
++if (TPL[0] !== '\x01' || TPL.length !== TPLTAG.length) {
++  throw new Error('La primera plantilla debe ser el nombre sin adorno y cada plantilla necesita una insignia');
+ }
+-for (const n of NAMES) if (!OKCHARS.test(n) || n.length > MAX_NAME) throw new Error('nombre de diccionario invalido: ' + n);
++TPL.forEach((template, index) => {
++  const parts = template.split('\x01');
++  if (parts.length !== 2 || ![...parts.join('')].every(isNameChar)) {
++    throw new Error('Plantilla de nombre invalida: ' + JSON.stringify(template));
++  }
++  checkTag(TPLTAG[index]);
++  for (const name of NAMES) {
++    const decorated = parts.join(name);
++    checkName(decorated.length <= MAX_NAME ? decorated : name);
++  }
++});
+ 
+-module.exports = { TR, BRANDED, NAMES, BRAND, VERSION, HARD, TPL, TPLTAG, AUTHORS, MAX_NAME, MAX_TAG };
++module.exports = { TR, BRANDED, NAMES, BRAND, VERSION, HARD, TPL, TPLTAG, AUTHORS, MAX_NAME, MAX_TAG, NAME_PUNCTUATION };

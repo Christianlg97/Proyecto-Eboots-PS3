@@ -11,7 +11,7 @@ const { createHash } = require('node:crypto');
 
 const root = path.resolve(__dirname, '..');
 const repo = path.resolve(root, '..', '..');
-const recipe = JSON.parse(fs.readFileSync(path.join(root, 'patches/SPRX/estabilidad-1.8.json'), 'utf8'));
+const recipe = JSON.parse(fs.readFileSync(path.join(root, 'patches/estabilidad-2.0.json'), 'utf8'));
 const digest = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 
 function command(program, args, options = {}) {
@@ -56,7 +56,7 @@ test('patching pipeline and failure isolation', async t => {
         fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n'));
       }
       const patchFile = path.join(temporary, 'check-names.patch');
-      fs.writeFileSync(patchFile, fs.readFileSync(path.join(root, 'patches/SPRX/estabilidad-1.8.patch'), 'utf8').replace(/\r\n/g, '\n'));
+      fs.writeFileSync(patchFile, fs.readFileSync(path.join(root, 'patches/estabilidad-2.0.patch'), 'utf8').replace(/\r\n/g, '\n'));
       const apply = command('git.exe', ['-c', 'core.autocrlf=false', 'apply', '--', patchFile], { cwd: source });
       assert.equal(apply.status, 0, apply.stdout + apply.stderr);
       const texts = require(path.join(source, 'texts.js'));
@@ -86,8 +86,8 @@ test('patching pipeline and failure isolation', async t => {
 
     await t.test('signed EBOOT and SPRX: only SPRX changes payload; all branches verify', () => {
       const directory = path.join(temporary, 'signed');
-      const eboot = put(path.join(repo, 'COD_Mw3/Base 1 (Eternal)/EBOOT/EBOOT.BIN'), directory, 'input/Eboot/DEX/EBOOT.BIN');
-      const sprx = put(signedBase, directory, 'input/SPRX/DEX/MW3Eternal.sprx');
+      const eboot = put(path.join(repo, 'COD_Mw3/Base 1 (Eternal)/EBOOT/EBOOT.BIN'), directory, 'input/EBOOT.BIN');
+      const sprx = put(signedBase, directory, 'input/MW3Eternal.sprx');
       const before = [digest(eboot), digest(sprx)];
       const result = invoke(directory);
       assert.equal(result.status, 0, result.stdout + result.stderr);
@@ -98,50 +98,66 @@ test('patching pipeline and failure isolation', async t => {
       assert.ok(!fs.existsSync(sprx.replace(/\.sprx$/, '.prx')));
       original = decode(signedBase, 'original.prx');
       for (const platform of ['DEX', 'CEX', 'HEN']) {
-        const signed = path.join(directory, 'output', platform, 'SPRX/MW3Eternal.sprx');
+        const signed = path.join(directory, 'output', platform, 'MW3Eternal.sprx');
         const bytes = fs.readFileSync(signed);
         assert.equal(bytes.subarray(8, 10).toString('hex'), '0004');
         patched = decode(signed, platform + '.prx');
         assert.equal(digest(patched), recipe.outputSha256);
         const info = command(path.join(root, 'engine/scetool.exe'), ['-i', signed], { cwd: path.join(root, 'engine') });
         assert.match(info.stdout, /Version\s+100\.00/);
-        const ebootBytes = fs.readFileSync(path.join(directory, 'output', platform, 'EBOOT/EBOOT.BIN'));
+        const ebootBytes = fs.readFileSync(path.join(directory, 'output', platform, 'EBOOT.BIN'));
         assert.equal(ebootBytes.subarray(8, 10).toString('hex'), platform === 'DEX' ? '8000' : '0004');
       }
-      assert.equal(digest(path.join(directory, 'output/CEX/EBOOT/EBOOT.BIN')), digest(path.join(directory, 'output/HEN/EBOOT/EBOOT.BIN')));
-      assert.equal(digest(path.join(directory, 'output/CEX/SPRX/MW3Eternal.sprx')), digest(path.join(directory, 'output/HEN/SPRX/MW3Eternal.sprx')));
+      assert.equal(digest(path.join(directory, 'output/CEX/EBOOT.BIN')), digest(path.join(directory, 'output/HEN/EBOOT.BIN')));
+      assert.equal(digest(path.join(directory, 'output/CEX/MW3Eternal.sprx')), digest(path.join(directory, 'output/HEN/MW3Eternal.sprx')));
+    });
+
+    await t.test('recipe accepts every earlier release and rebuilds from the base', () => {
+      assert.deepEqual(recipe.inputSha256, [
+        'b75555aa4743d639107b87b671a43dd85e809bfc1a73131ba99c4020251f9ac3',   // original Eternal
+        'a5b3259f36339adc82c407de7bb328d0f23ffc6b2a5958ae356d46f420a1f602',   // 1.7
+        '70c4f26ea51ac02912c4c83fbe63e9df7741518bd46b6e647b37f3f6cb3a8ac4',   // primera instantanea 1.8
+        'c7e62628732bc2755e501e93e2fec0f68e5281af1910f899a8691d1f2b9d335e',   // 1.8
+        '5d232064ea4c8cb91ffe7df12a33ebc8b05dd26998a298d261109ca1e11548a5',   // 1.8 sin Direccion IP
+        'aebf66fdee3870c0c0bd556ee92030191c7abad51058dc206b5c8532f90ca5da',   // 1.9 (release vigente)
+      ]);
+      assert.equal(recipe.baseSha256, recipe.inputSha256[0]);
+      assert.ok(fs.existsSync(path.resolve(root, recipe.baseFile)));
     });
 
     await t.test('exact release 1.7 upgrades through the verified original base', () => {
       const directory = path.join(temporary, 'upgrade');
-      put(path.join(repo, 'Release/xXKinkModZXx/MW3Eternal.sprx'), directory, 'input/SPRX/CEX/MW3Eternal.sprx');
+      const legacy = path.join(temporary, 'legacy-1.7.prx');
+      const generate = command(process.execPath, [path.join(root, 'engine/patch-sources/mw3-eternal/patch_mw3_v6.js'), original, legacy]);
+      assert.equal(generate.status, 0, generate.stdout + generate.stderr);
+      put(legacy, directory, 'input/MW3Eternal.prx');
       const result = invoke(directory);
       assert.equal(result.status, 0, result.stdout + result.stderr);
       assert.match(result.stdout, /\[BASE\]/);
-      assert.equal(digest(decode(path.join(directory, 'output/CEX/SPRX/MW3Eternal.sprx'), 'upgrade.prx')), recipe.outputSha256);
+      assert.equal(digest(decode(path.join(directory, 'output/CEX/MW3Eternal.sprx'), 'upgrade.prx')), recipe.outputSha256);
     });
 
     await t.test('existing editable wins; repeated patch is detected; standalone ELF is signed', () => {
       const directory = path.join(temporary, 'editable');
-      put(signedBase, directory, 'input/SPRX/HEN/MW3Eternal.sprx');
-      const editable = put(patched, directory, 'input/SPRX/HEN/MW3Eternal.prx');
+      put(signedBase, directory, 'input/MW3Eternal.sprx');
+      const editable = put(patched, directory, 'input/MW3Eternal.prx');
       const decodedEboot = path.join(temporary, 'standalone.ELF');
       const decodeResult = command(path.join(root, 'engine/unfself.exe'), [path.join(repo, 'COD_Mw3/Base 1 (Eternal)/EBOOT/EBOOT.BIN'), decodedEboot]);
       assert.equal(decodeResult.status, 0);
-      put(decodedEboot, directory, 'input/Eboot/DEX/standalone.ELF');
+      put(decodedEboot, directory, 'input/standalone.elf');
       const result = invoke(directory);
       assert.equal(result.status, 0, result.stdout + result.stderr);
       assert.match(result.stdout, /\[YA PARCHEADO\]/);
       assert.equal(digest(editable), recipe.outputSha256);
-      assert.ok(fs.existsSync(path.join(directory, 'output/DEX/EBOOT/standalone.BIN')));
+      assert.ok(fs.existsSync(path.join(directory, 'output/DEX/standalone.BIN')));
     });
 
     await t.test('standalone original PRX is patched without a signed counterpart', () => {
       const directory = path.join(temporary, 'prx');
-      put(original, directory, 'input/SPRX/DEX/renamed.prx');
+      put(original, directory, 'input/renamed.prx');
       const result = invoke(directory);
       assert.equal(result.status, 0, result.stdout + result.stderr);
-      assert.equal(digest(decode(path.join(directory, 'output/HEN/SPRX/renamed.sprx'), 'raw-result.prx')), recipe.outputSha256);
+      assert.equal(digest(decode(path.join(directory, 'output/HEN/renamed.sprx'), 'raw-result.prx')), recipe.outputSha256);
     });
 
     await t.test('CRLF checkout of source and diff still applies without rewriting installed files', () => {
@@ -152,52 +168,55 @@ test('patching pipeline and failure isolation', async t => {
       fs.cpSync(path.join(root, 'patches'), path.join(clone, 'patches'), { recursive: true });
       const textFiles = fs.readdirSync(path.join(clone, 'engine/patch-sources/mw3-eternal'))
         .filter(name => name.endsWith('.js')).map(name => path.join(clone, 'engine/patch-sources/mw3-eternal', name));
-      textFiles.push(path.join(clone, 'patches/SPRX/estabilidad-1.8.patch'));
+      textFiles.push(path.join(clone, 'patches/estabilidad-2.0.patch'));
       for (const file of textFiles) fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/\r?\n/g, '\r\n'));
       const before = textFiles.map(digest);
       const directory = path.join(temporary, 'crlf-input');
-      put(original, directory, 'input/SPRX/DEX/MW3Eternal.prx');
+      put(original, directory, 'input/MW3Eternal.prx');
       const result = invoke(directory, { MK_SCRIPT: path.join(clone, 'MagicKey.cmd') });
       assert.equal(result.status, 0, result.stdout + result.stderr);
       assert.deepEqual(textFiles.map(digest), before);
-      assert.equal(digest(decode(path.join(directory, 'output/HEN/SPRX/MW3Eternal.sprx'), 'crlf-result.prx')), recipe.outputSha256);
+      assert.equal(digest(decode(path.join(directory, 'output/HEN/MW3Eternal.sprx'), 'crlf-result.prx')), recipe.outputSha256);
     });
 
     await t.test('incompatible revision preserves input and previous output', () => {
       const directory = path.join(temporary, 'incompatible');
-      const editable = put(original, directory, 'input/SPRX/DEX/MW3Eternal.prx');
+      const editable = put(original, directory, 'input/MW3Eternal.prx');
       const bytes = fs.readFileSync(editable); bytes[bytes.length - 1] ^= 1; fs.writeFileSync(editable, bytes);
-      const sentinel = put(signedBase, directory, 'output/CEX/SPRX/MW3Eternal.sprx');
+      const sentinel = put(signedBase, directory, 'output/CEX/MW3Eternal.sprx');
       const before = [digest(editable), digest(sentinel)];
       const result = invoke(directory);
       assert.equal(result.status, 1, result.stdout + result.stderr);
       assert.match(result.stderr, /revision incompatible/);
       assert.deepEqual([digest(editable), digest(sentinel)], before);
-      assert.ok(!fs.existsSync(path.join(directory, 'output/HEN/SPRX/MW3Eternal.sprx')));
+      assert.ok(!fs.existsSync(path.join(directory, 'output/HEN/MW3Eternal.sprx')));
     });
 
     await t.test('decryption and signing failures return errors without publishing', () => {
       const invalid = path.join(temporary, 'bad-self');
-      const bad = path.join(invalid, 'input/SPRX/DEX/broken.sprx');
+      const bad = path.join(invalid, 'input/broken.sprx');
       fs.mkdirSync(path.dirname(bad), { recursive: true }); fs.writeFileSync(bad, 'not a SELF');
       assert.equal(invoke(invalid).status, 1);
-      assert.equal(fs.readdirSync(path.join(invalid, 'output/CEX/SPRX')).length, 0);
+      assert.equal(fs.readdirSync(path.join(invalid, 'output/CEX')).length, 0);
       const directory = path.join(temporary, 'sign-failure');
-      put(patched, directory, 'input/SPRX/DEX/MW3Eternal.prx');
-      // Force a real scetool CLI failure instead of relying on its permissive
-      // parsing of malformed hexadecimal values and minimal ELF headers.
+      put(patched, directory, 'input/MW3Eternal.prx');
+      // An invalid signing setting stops the signing step after patching; nothing is published.
       const result = invoke(directory, { MK_APPVER: '0001000000000000 --magickey-test-invalid-option' });
       assert.equal(result.status, 1, result.stdout + result.stderr);
-      assert.equal(fs.readdirSync(path.join(directory, 'output/CEX/SPRX')).length, 0);
+      assert.match(result.stderr, /MK_APPVER debe tener 16 digitos hex/);
+      assert.match(result.stdout, /\[PARCHE OK\]|\[YA PARCHEADO\]/);
+      assert.equal(fs.readdirSync(path.join(directory, 'output/CEX')).length, 0);
     });
 
-    await t.test('duplicate output names and a source diff without a recipe fail early', () => {
-      const directory = path.join(temporary, 'duplicate');
+    await t.test('old input subfolders are ignored with a warning; a source diff without a recipe fails early', () => {
+      const directory = path.join(temporary, 'legacy-layout');
       put(original, directory, 'input/SPRX/DEX/MW3Eternal.prx');
-      put(original, directory, 'input/SPRX/CEX/MW3Eternal.prx');
-      assert.equal(invoke(directory).status, 1);
+      const legacy = invoke(directory);
+      assert.equal(legacy.status, 1);
+      assert.match(legacy.stdout, /input\\SPRX\\ es de la estructura anterior/);
+      assert.match(legacy.stderr, /No hay \.BIN, \.ELF, \.sprx ni \.prx en input/);
       const badRoot = path.join(temporary, 'bad-recipe');
-      put(path.join(root, 'patches/SPRX/estabilidad-1.8.patch'), badRoot, 'patches/SPRX/missing.patch');
+      put(path.join(root, 'patches/estabilidad-2.0.patch'), badRoot, 'patches/missing.patch');
       const result = command(process.execPath, [path.join(root, 'engine/apply-patches.js'), badRoot, path.join(directory, 'input'), path.join(directory, 'output')]);
       assert.equal(result.status, 1);
       assert.match(result.stderr, /falta missing\.json/);

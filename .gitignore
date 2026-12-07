@@ -32,3 +32,8 @@ Tool/MagicKey/input/**
 Tool/MagicKey/output/**
 !Tool/MagicKey/output/**/
 !Tool/MagicKey/output/**/.gitkeep
+
+# JSON maestros: contienen una copia completa del ELF/PRX descifrado.
+Tool/MagicKey/config/**
+!Tool/MagicKey/config/**/
+!Tool/MagicKey/config/**/.gitkeep
