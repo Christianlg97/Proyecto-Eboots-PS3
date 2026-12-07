@@ -233,7 +233,7 @@ Pasa cada EBOOT y SPRX **firmado** de `input/` a la **firma contraria** de golpe
 
 Los parches van todos juntos en `Tool/MagicKey/patches/`. Cada receta o parche JSON indica en `kind` si es para EBOOT (ELF) o SPRX (PRX).
 
-Ya está instalado **`patches/estabilidad-2.0.patch`**, junto a su receta y las fuentes recuperadas de los scratchpads de Claude. Acepta como entrada el MW3 Eternal original, la 1.7, la 1.8, la 1.8 sin «Dirección IP» y la 1.9. Cualquiera de ellas se reconstruye desde el SPRX original de la base, con comprobación de SHA-256. **El parche solo modifica el SPRX**: el ELF del EBOOT conserva su contenido y se convierte su firma para cada plataforma.
+Ya está instalado **`patches/estabilidad-2.2.patch`**, junto a su receta y las fuentes recuperadas de los scratchpads de Claude. Acepta como entrada el MW3 Eternal original, la 1.7, la 1.8, la 1.8 sin «Dirección IP» y la 1.9. Cualquiera de ellas se reconstruye desde el SPRX original de la base, con comprobación de SHA-256. **El parche solo modifica el SPRX**: el ELF del EBOOT conserva su contenido y se convierte su firma para cada plataforma.
 
 Los nombres aleatorios son **201** de estilo de jugador online, como `Shadow_Hunter`, `NoScope_Kid`, `xXSlayerXx` y `Frag-Master`, además de los **52 del equipo**. Solo usan letras, números, `_` y `-`. Respeta los máximos de **15 caracteres por nombre** y **4 por insignia**, comprueba los huecos reales del PRX y valida las 2.464 configuraciones con adornos.
 

@@ -1,4 +1,4 @@
-# MW3 · xXKinkModZXx 2.0
+# MW3 · xXKinkModZXx 2.1
 
 **Plataforma: DEX / CFW en modo DEX.** El menú SPRX lleva firma retail `0004` y el EBOOT incluido lleva firma debug `8000`. El EBOOT es el original de la base Eternal, sin cambios.
 
@@ -6,7 +6,7 @@
 
 ## ⚠ Aviso: expulsiones en sala
 
-La 2.0 añade una protección contra paquetes que pueden congelar la consola. Bloquea **36 nombres de mensaje de grupo y sala** que el EBOOT acepta de otros jugadores. Varios de esos nombres son **mensajes normales** del protocolo de sala y grupo, así que **un jugador que los envíe puede ser expulsado** aunque no haga nada malicioso. El mod registra el intento con el texto «Intento de crash» (no se ha comprobado dónde aparece ese texto en consola).
+La 2.1 añade una protección contra paquetes que pueden congelar la consola. Bloquea **36 nombres de mensaje de grupo y sala** que el EBOOT acepta de otros jugadores. Varios de esos nombres son **mensajes normales** del protocolo de sala y grupo, así que **un jugador que los envíe puede ser expulsado** aunque no haga nada malicioso. El mod registra el intento con el texto «Intento de crash» (no se ha comprobado dónde aparece ese texto en consola).
 
 Según el código, la acción es la misma que usan las protecciones ya existentes (registro y expulsión). **No se ha probado en consola.** Si al jugar en sala alguien es expulsado sin motivo, no uses esta versión y vuelve a la 1.9.
 
@@ -39,7 +39,7 @@ La cadena de carga es `EBOOT.BIN` → `/dev_hdd0/tmp/MW3Eternal.sprx`. Los perfi
   - carga automática de perfiles con salvaguarda;
   - submenú «Dirección IP» retirado de «Varios»;
   - correcciones de la 1.8: perfiles de 1.004 bytes con copia de respaldo, instrucción correcta al desactivar «Sin sacudida al recibir», protección de variables ausentes y los nombres aleatorios (52 del equipo y 201 de estilo de jugador online);
-  - versión 2.0 en la cabecera y en la marca de agua.
+  - versión 2.1 en la cabecera y en la marca de agua.
 
 ## Diseño por defecto
 
@@ -80,6 +80,7 @@ Interruptores activados o desactivados por defecto (como en las capturas):
 | Mundo: Nombre granada | desactivado |
 | WallHack: Jugador · Objeto · Helicop. | activado |
 | WallHack: Misil | desactivado |
+| Visual: Activar visual · Ver enemigos · Nombre | activado |
 | VSAT · Detectar modders · Lista negra | activado |
 | Campo de vision | 80.00 |
 | Cuadros info: Ver marca del menu · Ver resolucion · Ver FPS · Ver ping · Ver host | activado |
@@ -105,9 +106,9 @@ Interruptores activados o desactivados por defecto (como en las capturas):
 | Archivo | Bytes | Firma | MD5 |
 |---|---:|---|---|
 | `EBOOT.BIN` | 7.580.632 | DEX `8000` | `cd40f3d75c85769166d83eb0809b6fb4` |
-| `MW3Eternal.sprx` | 165.608 | retail `0004` · app 100.00 | `fc69af6f1b1764d00c5481305ff22483` |
+| `MW3Eternal.sprx` | 165.887 | retail `0004` · app 100.00 | `103ff0c7e1b4e5acb7799bbab29b600c` |
 
-- El PRX descifrado tiene SHA-256 `120ec5c5799320d629b2381ccbd4adddfa2f68a65bcb8af06f47cd17d7fa23c5`. Lo genera la receta `Tool/MagicKey/patches/estabilidad-2.0.{patch,json}` desde el SPRX original de la base.
+- El PRX descifrado tiene SHA-256 `9d5cd499265997b9b665220ac5f9bbfd9c3aff53536ab255cdf8e6eb0bb4cbda`. Lo genera la receta `Tool/MagicKey/patches/estabilidad-2.1.{patch,json}` desde el SPRX original de la base.
 - MagicKey verificó el SPRX contra ese PRX, y el EBOOT coincide byte a byte con el de la base.
 - Las pruebas de `Tool/MagicKey/tests/anticmd.test.js` y `autoload.test.js` ejecutan el PRX real en un emulador PowerPC. Comprueban la coincidencia de nombres, el texto del registro, la salvaguarda y la carga de perfiles.
 

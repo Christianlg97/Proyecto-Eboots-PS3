@@ -1,6 +1,6 @@
 {
   "format": "MagicKey-source-v1",
-  "name": "MW3 Eternal 2.0 - anticongelacion por nombre (36 nombres del EBOOT) + autoload 1.9",
+  "name": "MW3 Eternal 2.2 - Nombre al azar y Perfil Aleatorio con Reparar cuenta, avisos y nombre aplicado; interruptores y protecciones con ciclo off/on; Clan al azar",
   "kind": "SPRX",
   "source": "mw3-eternal",
   "entry": "patch_mw3_v6.js",
@@ -15,7 +15,7 @@
     "5d232064ea4c8cb91ffe7df12a33ebc8b05dd26998a298d261109ca1e11548a5",
     "aebf66fdee3870c0c0bd556ee92030191c7abad51058dc206b5c8532f90ca5da"
   ],
-  "outputSha256": "120ec5c5799320d629b2381ccbd4adddfa2f68a65bcb8af06f47cd17d7fa23c5",
+  "outputSha256": "5edeca0fad6f94237319e47da553cec9048f52395e107f9b1e779220c3062966",
   "baseFile": "../../COD_Mw3/Base 1 (Eternal)/SPRX/MW3Eternal.sprx",
   "baseSha256": "b75555aa4743d639107b87b671a43dd85e809bfc1a73131ba99c4020251f9ac3"
 }

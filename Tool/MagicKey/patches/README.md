@@ -20,8 +20,8 @@ Ya están instalados:
 ```text
 patches/
 ├── README.md
-├── estabilidad-2.0.patch
-└── estabilidad-2.0.json      kind: "SPRX"
+├── estabilidad-2.2.patch
+└── estabilidad-2.2.json      kind: "SPRX"
 ```
 
 El `.patch` es un diff de las fuentes de partida de `engine/patch-sources/mw3-eternal/` (SHA-256 del diff: `e466cf07e9749de8a1cf1ab5edf73f39bfc1bdfe155dca8a7c6b030cd2016029`). Modifica **código JavaScript**, por lo que necesita su receta `.json` y esas fuentes; no basta con copiarlo sobre un PRX. Sustituye a la receta 1.9, que incluye todos sus cambios y no estaba en Git; antes sustituyó a la 1.8, que sigue en el historial (`68f558e:Tool/MagicKey/patches/SPRX/`). Las ediciones posteriores necesitan volver a validar fuentes, límites y hashes de la receta.
@@ -42,7 +42,7 @@ Revisiones admitidas, identificadas por el SHA-256 de su PRX:
 | 1.8 sin «Dirección IP» | `5d232064…` |
 | 1.9 | `aebf66fd…` |
 
-Cualquier revisión reconocida se reconstruye desde el SPRX original de `COD_Mw3/Base 1 (Eternal)/SPRX/`, tras comprobar su SHA-256. Las revisiones desconocidas se rechazan, aunque se haya cambiado el nombre del archivo. El PRX final debe tener SHA-256 `120ec5c5799320d629b2381ccbd4adddfa2f68a65bcb8af06f47cd17d7fa23c5`; si la entrada ya es esa, se indica `[YA PARCHEADO]`.
+Cualquier revisión reconocida se reconstruye desde el SPRX original de `COD_Mw3/Base 1 (Eternal)/SPRX/`, tras comprobar su SHA-256. Las revisiones desconocidas se rechazan, aunque se haya cambiado el nombre del archivo. El PRX final debe tener SHA-256 `5edeca0fad6f94237319e47da553cec9048f52395e107f9b1e779220c3062966`; si la entrada ya es esa, se indica `[YA PARCHEADO]`.
 
 La 2.0 añade, sobre la 1.9, la **anticongelación por nombre**: un gancho en el bloque «relay» (`0x2c618`) comprueba los 36 nombres de grupo y sala que acepta el EBOOT (tablas `0x5277e0`, `0x527b60`, `0x529fcc` y `0x52a710`). Si coinciden, sigue al cuerpo de «Intento de crash», que registra el intento y expulsa al remitente. `nominee`, `migrateto` y `sessinfo` conservan su bloque original. **Aviso:** los mensajes normales de sala (`keepalive`, `pa_*`, `ph`…) también expulsan al remitente; hay que probarlo en PS3 antes de publicar.
 

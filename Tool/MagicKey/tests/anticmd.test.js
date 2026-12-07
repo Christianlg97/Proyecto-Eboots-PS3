@@ -4,7 +4,7 @@
 // Recorre la ruta real: sitio 0x2c618 -> gancho en la cueva -> comprobacion de nombres ->
 // vuelta al bloque "relay" (0x2c61c) o salto al cuerpo de coincidencia (0x2c68c).
 // Solo escribe en TEMP. No sustituye la prueba en una PS3.
-// MK_PATCH_20 permite probar otro .patch de 2.0 (por defecto, patches/estabilidad-2.0.patch).
+// MK_PATCH_20 permite probar otro .patch de 2.0 (por defecto, patches/estabilidad-2.2.patch).
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -20,8 +20,8 @@ const X = require(path.join(root, 'engine/patch-sources/mw3-eternal/prx.js'));
 const sha256 = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 
 const ORIGINAL_SHA = 'b75555aa4743d639107b87b671a43dd85e809bfc1a73131ba99c4020251f9ac3';
-const OUTPUT_SHA = '120ec5c5799320d629b2381ccbd4adddfa2f68a65bcb8af06f47cd17d7fa23c5';
-const PATCH = process.env.MK_PATCH_20 || path.join(root, 'patches/estabilidad-2.0.patch');
+const OUTPUT_SHA = '5edeca0fad6f94237319e47da553cec9048f52395e107f9b1e779220c3062966';
+const PATCH = process.env.MK_PATCH_20 || path.join(root, 'patches/estabilidad-2.2.patch');
 
 // Sitios del bloque "relay" en el PRX original (direcciones virtuales).
 const AH_SITE = 0x2c618, AH_NOMATCH = 0x2c628, AH_BODY = 0x2c68c, AT_SITE = 0x2c7f8, AT_RET = 0x2c7fc;

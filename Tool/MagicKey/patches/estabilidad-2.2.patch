@@ -1,8 +1,8 @@
 diff --git a/patch_mw3_v6.js b/patch_mw3_v6.js
-index 1543d44..a3a8bff 100644
+index 1543d44..0c00193 100644
 --- a/patch_mw3_v6.js
 +++ b/patch_mw3_v6.js
-@@ -1,22 +1,16 @@
+@@ -1,34 +1,61 @@
 -// MW3 Eternal PRX patch v4 (xXKinKModZx 1.5)
 -//  1) crea /dev_hdd0/tmp/Eternal_Engine[/MW3] antes de guardar / listar perfiles
 -//  2) recuerda el ultimo perfil guardado/cargado en autoload.txt
@@ -37,7 +37,38 @@ index 1543d44..a3a8bff 100644
  const X = require('./prx.js');
  const T = require('./texts.js');
  const [, , inPath, outPath] = process.argv;
-@@ -24,11 +18,13 @@ const P = X.load(inPath); X.addBlTargets(P);
+ const P = X.load(inPath); X.addBlTargets(P);
++// 2.2: callback de cada interruptor del menu (desplazamiento -> direccion de funcion), leido del original
++function toggleCallbacks(Q) {
++  const M = Q.mem, sx = v => (v << 16) >> 16;
++  const ct = (a, w) => { let li = w & 0x3fffffc; if (li & 0x2000000) li -= 0x4000000; return a + li; };
++  const op = w => w >>> 26, rD = w => (w >>> 21) & 31, rA = w => (w >>> 16) & 31;
++  const map = new Map();
++  for (let a = Q.text.vaddr + 4; a + 4 <= Q.text.vaddr + Q.text.filesz; a += 4) {
++    const w = M.readUInt32BE(a);
++    if (!(op(w) === 18 && (w & 1) && ct(a, w) === 0x6200)) continue;
++    let off = null;
++    for (let b = a - 4; b >= a - 40 && off === null; b -= 4) {
++      const p = M.readUInt32BE(b);
++      if (op(p) === 32 && (p & 0xffff) === 0xd748) { off = 0; break; }
++      if (op(p) === 12 && rD(p) === 4 && rA(p) === 4) { const q = M.readUInt32BE(b - 4); if (op(q) === 32 && (q & 0xffff) === 0xd748) off = sx(p & 0xffff); }
++    }
++    if (off === null || off < 0) continue;
++    let opd = null;
++    for (let b = a - 4; b >= a - 60; b -= 4) {
++      const p = M.readUInt32BE(b);
++      if (op(p) === 14 && rD(p) === 5) break;                       // li r5,0: sin callback
++      if ((op(p) === 12 || op(p) === 15) && rD(p) === 5) {
++        if (op(p) === 15) { opd = (p & 0xffff) << 16 >>> 0; break; }
++        for (let c = b - 4; c >= b - 8; c -= 4) { const q = M.readUInt32BE(c); if (op(q) === 15 && rD(q) === 5) { opd = (((q & 0xffff) << 16) + sx(p & 0xffff)) >>> 0; break; } }
++        break;
++      }
++    }
++    if (opd !== null && !map.has(off)) map.set(off, M.readUInt32BE(opd));
++  }
++  return map;
++}
++const TOGGLE_CB = toggleCallbacks(P);
  const orig = P.f;
  let errors = 0;
  const chk = (c, m) => { if (!c) { console.error('CHECK FAILED: ' + m); errors++; } };
@@ -52,7 +83,7 @@ index 1543d44..a3a8bff 100644
  };
  // --- rendimiento: las tres opciones del menu que de verdad suben FPS
  const BIND = 0x6200, SETTINGS = 0x8d748, SUBTITLE = 0x5bf0;
-@@ -37,17 +33,29 @@ const PERF = [[688, 0x38a90], [905, 0x20910], [907, 0x2098c]];  // [campo, callb
+@@ -37,17 +64,33 @@ const PERF = [[688, 0x38a90], [905, 0x20910], [907, 0x2098c]];  // [campo, callb
  // El salto NO puede ir en 0x44c40 (ese "lis r4,0x6" lleva relocalizacion y el
  // cargador le reescribiria la mitad baja); va en el "ori r3,r31,0" siguiente.
  const CRED_CUT = 0x44c44, CRED_END = 0x44ccc;
@@ -61,6 +92,10 @@ index 1543d44..a3a8bff 100644
  const ADDOPT = 0x5e7c, SETCB = 0x5eac, ADDSUB = 0x7efc, WRITEMEM = 0x4a1f4;
  const RANDNAME = 0x32a3c, RANDPREST = 0x32c94, DICT = 0x20b04, DICT_N = 203;
 +const FIXACC = 0x34830;      // 2.2: funcion de "Reparar cuenta" (la misma que el boton)
++const FIX_LOAD_LIS = 0x348b0, FIX_LOAD_ADDIC = 0x348c0, FIX_BODY = 0x348c4;   // mensaje del boton de Reparar cuenta
++const CLANSET = 0x32938;     // funcion que guarda la etiqueta de clan (la del teclado de "Cambiar clan")
++const CLAN_SITE = 0x32c34;   // nop tras "Reset Clan Tag": aqui se anade "Clan al azar"
++const CLAN_NEXT = 0x32c38;
  const SETNAME = 0x20a08;                       // pone el nombre (userinfo o buffer local)
  const P_INGAME = 0x64f04, P_VA = 0x64ea4, P_CBUF = 0x64ea8;   // punteros a funciones del EBOOT
 -const DVAR_FINDVAR = 0x2904c4, XP_ADDR = 0x1c1926c;
@@ -87,7 +122,7 @@ index 1543d44..a3a8bff 100644
    [0x43548, READFILE, 'w_load'],
    [0x2802c, FRAMEFN, 'w_frame'],
    [0x37890, ADDSUB, 'w_addopt'],
-@@ -55,19 +63,43 @@ const SITES = [
+@@ -55,33 +98,135 @@ const SITES = [
    [0x32a7c, SETNAME, 'w_setname'],
    [0x31464, SUBTITLE, 'w_perfopt'],
  ];
@@ -115,7 +150,7 @@ index 1543d44..a3a8bff 100644
 +chk(P.relocs.some(r => r.raddr === IP_LABEL_RELOC && X.cstr(P, r.rdata) === 'IP address'), 'etiqueta IP address');
 +// LOADCFG debe leer el perfil por el sitio que valida la 1.8.
 +chk(0x43548 > LOADCFG && 0x43548 < X.funcEnd(P, LOADCFG), 'lectura dentro de LOADCFG');
-+const CAVE = 0x1b000, CAVE_END = 0x1d980;   // 1.9: el codigo del autoload no cabe desde 0x1c000
++const CAVE = 0xd980, CAVE_END = 0x1d980;   // 2.2: el original tiene ceros desde 0xd980 (cueva ampliada)   // 1.9: el codigo del autoload no cabe desde 0x1c000
  
  for (const [k, v] of Object.entries(STUB)) {
 -  const want = k === 'time' ? 'sys_time_get_system_time' : 'cellfs' + k;
@@ -134,8 +169,15 @@ index 1543d44..a3a8bff 100644
 +  for (const [site] of [...SITES, ...DIRECT_SITES]) chk((r.raddr & ~3) !== site, 'reloc on site');
  }
  
++chk(orig.readUInt32BE(FIX_LOAD_LIS + TOFF) === 0x3c800006, 'sitio lis de Reparar cuenta');
++chk(orig.readUInt32BE(FIX_LOAD_ADDIC + TOFF) === 0x30842b78, 'sitio addic de Reparar cuenta');
++chk(orig.readUInt32BE(CLAN_SITE + TOFF) === 0x60000000, 'nop del submenu de clan');
++chk(orig.readUInt32BE(RANDNAME + TOFF) === 0xf821ff91 && !P.relocs.some(r => (r.raddr & ~3) === RANDNAME), 'entrada de Nombre al azar');
++const fixRel = P.relocs.filter(r => r.raddr === FIX_LOAD_LIS + 2 || r.raddr === FIX_LOAD_ADDIC + 2);
++chk(fixRel.length === 2, 'relocs del mensaje de Reparar cuenta');
  const phoff = Number(orig.readBigUInt64BE(32));
-@@ -76,12 +108,78 @@ const dataVaddr = Number(orig.readBigUInt64BE(dataPh + 16));
+ const dataPh = phoff + 56, relPh = phoff + 112;
+ const dataVaddr = Number(orig.readBigUInt64BE(dataPh + 16));
  const dataMemsz = Number(orig.readBigUInt64BE(dataPh + 40));
  chk(dataVaddr === 0x64c80 && dataMemsz === 0x29078, 'data phdr');
  const BSS = dataVaddr + dataMemsz;        // 0x8dcf8
@@ -187,7 +229,12 @@ index 1543d44..a3a8bff 100644
 +// la mitad baja del addic de 0x2c7f8 tiene su relocalizacion: se anula en la tabla (tipo NONE)
 +const atRel = P.relocs.filter(r => (r.raddr & ~3) === AT_SITE);
 +chk(atRel.length === 1 && atRel[0].raddr === AT_SITE + 2 && atRel[0].type === 4, 'reloc del texto de 0x2c7f8');
-+const BSS_ADD = 0x2f0;
++const FIXPEND = BSS + 0x2f0, FIXTIME = BSS + 0x2f8;   // 2.1: espera de Reparar cuenta (flag y microsegundos)
++const CLANBUF = BSS + 0x300, CLANOPD = BSS + 0x308;   // 2.1: texto de "Clan al azar" y su OPD de callback
++const RETPEND = BSS + 0x320, RETTIME = BSS + 0x328;   // 2.2: segundo aviso (Retrocede...) 2 s despues
++const STUB_TIME = 0x5f574;                           // sys_time_get_system_time
++const NAMESAVE = BSS + 0x338, NAMEFLAG = BSS + 0x348;   // 2.2: nombre aleatorio (16 bytes) y marca de "volver a aplicarlo"
++const BSS_ADD = 0x350;
 +const DEFDONE = BSS + 0x2e8;   // 1 = ajustes de diseno por defecto ya aplicados
 +// 2.1: ajustes de diseno por defecto (campos de la estructura de ajustes, desplazamiento y valor)
 +const DESIGN_F = [
@@ -201,9 +248,10 @@ index 1543d44..a3a8bff 100644
 +const DESIGN_BYTE = [
 +  [156, 0], [169, 1],                          // Color degradado: desactivado · Posicion vert. auto: activado
 +  [656, 1], [658, 1], [657, 0],                // Mundo: Activar y Granadas on · Nombre granada off
-+  [681, 1], [704, 1],                          // VSAT y Detectar modders
-+  [652, 1], [653, 1], [654, 0], [655, 1],      // WallHack: Jugador y Objeto on · Misil off · Helicop. on
++  [681, 0], [704, 1],                          // VSAT off · Detectar modders on
++  [652, 0], [653, 1], [654, 0], [655, 1],      // WallHack: Jugador off · Objeto on · Misil off · Helicop. on
 +  [121, 1], [120, 0], [122, 1], [123, 1], [124, 1], [127, 1], [126, 0], [125, 0], // Cuadros info
++  [604, 1], [608, 1], [609, 1],                // Visual: Activar visual, Ver enemigos, Nombre
 +  // Proteccion: todas on (Anti-cong. nombre/arma/comando/paquete/memcpy/extras, Anti-kick, Anti-derank,
 +  // Anti-RCE, Anti-fin partida, Anti-toque modelo, Anti-arma invalida)
 +  [660, 1], [661, 1], [662, 1], [663, 1], [664, 1], [665, 1], [666, 1], [667, 1], [668, 1], [670, 1], [671, 1],
@@ -220,7 +268,7 @@ index 1543d44..a3a8bff 100644
  
  // ---------------- ensamblador
  const out = []; const labels = {}; const fix = []; const newRelocs = [];
-@@ -107,6 +205,8 @@ const I = {
+@@ -107,6 +252,8 @@ const I = {
    cmpw: (a, b) => W((0x7c000000 | (a << 16) | (b << 11)) >>> 0),
    cmplw: (a, b) => W((0x7c000040 | (a << 16) | (b << 11)) >>> 0),
    cmpld: (a, b) => W((0x7c200040 | (a << 16) | (b << 11)) >>> 0),
@@ -229,7 +277,7 @@ index 1543d44..a3a8bff 100644
    // formas generales (base en cualquier registro)
    ldg: (t, d, a) => W((0xe8000000 | (t << 21) | (a << 16) | (d & 0xfffc)) >>> 0),
    stdg: (s, d, a) => W((0xf8000000 | (s << 21) | (a << 16) | (d & 0xfffc)) >>> 0),
-@@ -142,170 +242,486 @@ const callOpd = () => { I.std(2, 40); I.lwz(0, 0, 30); I.lwz(2, 4, 30); I.mtctr(
+@@ -142,170 +289,514 @@ const callOpd = () => { I.std(2, 40); I.lwz(0, 0, 30); I.lwz(2, 4, 30); I.mtctr(
  L('ensure');
  I.stdu(1, -128); I.mflr(0); I.std(0, 144); I.std(31, 120);
  laBase(31);
@@ -581,10 +629,39 @@ index 1543d44..a3a8bff 100644
 +laData(31, SETTINGS); I.lwz(31, 0, 31); I.cmpwi(31, 0); beq('wf_defok');
 +for (const [o, v] of DESIGN_F) { const w = fbits(v); I.lis(0, w >>> 16); I.ori(0, 0, w & 0xffff); I.stw(0, o, 31); }
 +for (const [o, v] of DESIGN_INT) { I.li(0, v); I.stw(0, o, 31); }
-+for (const [o, v] of DESIGN_BYTE) { I.li(0, v); I.stb(0, o, 31); }
++for (const [o, v] of DESIGN_BYTE) {
++  // 2.2: con callback, el ajuste se apaga, se llama a su callback, se enciende y se vuelve a llamar
++  const cb = TOGGLE_CB.get(o);
++  if (cb !== undefined) { I.li(0, 1 - v); I.stb(0, o, 31); callf(cb); }
++  I.li(0, v); I.stb(0, o, 31);
++  if (cb !== undefined) callf(cb);
++}
 +laData(31, BLACKLIST_ADDR); I.li(0, 1); I.stb(0, 0, 31);
 +laData(31, DEFDONE); I.li(0, 1); I.stw(0, 0, 31);
 +L('wf_defok');
++// 2.1: Reparar cuenta, 1 s despues de Perfil Aleatorio (una vez)
++laData(31, FIXPEND); I.lwz(0, 0, 31); I.cmpwi(0, 0); beq('wf_fixwait');
++callf(STUB_TIME);                                  // r3 = microsegundos
++laData(31, FIXTIME); I.ldg(0, 0, 31); I.subf(3, 0, 3);
++I.lis(0, 0xf); I.ori(0, 0, 0x4240);                // 1000000
++I.cmpld(3, 0); blt('wf_fixwait');
++laData(31, FIXPEND); I.li(0, 0); I.stw(0, 0, 31);
++callf(FIXACC);
++// 2.2: Reparar cuenta puede deshacer el nombre: se vuelve a aplicar el aleatorio guardado
++laData(31, NAMEFLAG); I.lwz(0, 0, 31); I.cmpwi(0, 0); beq('wf_nameskip');
++I.li(0, 0); I.stw(0, 0, 31);
++laData(3, NAMESAVE); callf('w_setname');
++L('wf_nameskip');
++// 2.2: el segundo aviso (Retrocede...) se muestra 2 s despues, solo tras Nombre al azar o Perfil Aleatorio
++callf(STUB_TIME); laData(31, RETTIME); I.stdg(3, 0, 31); laData(31, RETPEND); I.li(0, 1); I.stw(0, 0, 31);
++L('wf_fixwait');
++laData(31, RETPEND); I.lwz(0, 0, 31); I.cmpwi(0, 0); beq('wf_retwait');
++callf(STUB_TIME); laData(31, RETTIME); I.ldg(0, 0, 31); I.subf(3, 0, 3);
++I.lis(4, 0x1e); I.ori(4, 4, 0x8480);                // 2000000 us
++I.cmpld(3, 4); blt('wf_retwait');
++laData(31, RETPEND); I.li(0, 0); I.stw(0, 0, 31);
++I.lis(3, 0x8); I.addi(3, 3, 26336); laBase(12); laStr(4, 12, 'RETRO'); I.li(5, 4); I.li(6, 0); callf(0x2a1a0);
++L('wf_retwait');
 +laData(27, FLAG); I.lwz(0, 0, 27); I.cmpwi(0, 0); bne('wf_guard');
  laBase(31);
 -I.lis(3, DVAR_FINDVAR >>> 16); I.ori(3, 3, DVAR_FINDVAR & 0xffff); bl(GETOPD); I.mr(30, 3);
@@ -820,12 +897,11 @@ index 1543d44..a3a8bff 100644
  // ---- cb_rand: nombre + prestigio + nivel aleatorios
  L('cb_rand');
  I.stdu(1, -144); I.mflr(0); I.std(0, 160);
-+callf(FIXACC);                                    // 2.2: Reparar cuenta al pulsar Perfil Aleatorio
 +laBase(12); laStr(3, 12, 'M_RANDFIX'); I.li(4, 0); callf('logline');   // aviso en autoload_log.txt
  callf(RANDNAME);
  callf(RANDPREST);
  I.mftb(3);
-@@ -325,7 +741,7 @@ I.ld(0, 160); I.mtlr0(); I.addi(1, 1, 144); I.blr();
+@@ -325,7 +816,7 @@ I.ld(0, 160); I.mtlr0(); I.addi(1, 1, 144); I.blr();
  L('w_addopt');
  I.stdu(1, -160); I.mflr(0); I.std(0, 176); I.std(29, 128); I.std(30, 136); I.std(31, 144);
  I.mr(31, 3); bl(ADDSUB); I.ld(2, 40);
@@ -834,7 +910,7 @@ index 1543d44..a3a8bff 100644
  W(0x48000005); const cbHere = pc; I.mflr(11); fix.push([pc, 'cbrel', cbHere]); I.addi(11, 11, 0);
  I.stw(11, 0, 30); I.stw(2, 4, 30);         // OPD = { cb_rand, TOC }
  I.mr(3, 31); laBase(29); laStr(4, 29, 'RANDOPT'); bl(ADDOPT); I.ld(2, 40);
-@@ -423,7 +839,7 @@ I.add(7, 6, 5); I.addi(7, 7, -1);
+@@ -423,7 +914,7 @@ I.add(7, 6, 5); I.addi(7, 7, -1);
  I.cmpwi(7, T.MAX_NAME); ble('gn_fmt0');
  laStr(9, 29, 'TPL');                                                   // no cabe: sin adorno
  L('gn_fmt0'); I.mr(4, 9);
@@ -843,12 +919,20 @@ index 1543d44..a3a8bff 100644
  L('gn_fmt');
  I.lbz(0, 0, 4); I.cmpwi(0, 0); beq('gn_fend');
  I.cmplw(5, 7); bge('gn_fend');
-@@ -446,27 +862,72 @@ I.ld(28, 120); I.ld(29, 128); I.ld(30, 136); I.ld(31, 144); I.ld(0, 192); I.mtlr
+@@ -446,27 +937,120 @@ I.ld(28, 120); I.ld(29, 128); I.ld(30, 136); I.ld(31, 144); I.ld(0, 192); I.mtlr
  // Copia el mecanismo de 0x20a08: va(formato, ...) y luego Cbuf_AddText(0, texto).
  L('w_setname');
  I.stdu(1, -192); I.mflr(0); I.std(0, 208); I.std(29, 144); I.std(30, 152); I.std(31, 160);
+-I.mr(31, 3); callf(SETNAME);
 +I.cmpwi(3, 0); beq('ws_out');
- I.mr(31, 3); callf(SETNAME);
++I.mr(31, 3);
++// 2.2: guarda el nombre (hasta 15 caracteres) para volver a aplicarlo tras Reparar cuenta
++laData(4, NAMESAVE); I.li(6, 0);
++L('ws_cp'); I.lbzx(5, 31, 6); I.add(7, 4, 6); I.stb(5, 0, 7); I.cmpwi(5, 0); beq('ws_cp_end');
++I.addi(6, 6, 1); I.cmpwi(6, 15); blt('ws_cp');
++L('ws_cp_end'); I.li(5, 0); I.add(7, 4, 6); I.stb(5, 0, 7);
++laData(4, NAMEFLAG); I.li(5, 1); I.stw(5, 0, 4);
++callf(SETNAME);
  laData(30, TAGPTR); I.lwz(30, 0, 30);
  I.cmpwi(30, 0); beq('ws_out');          // puntero nulo: nada que mandar
  I.lbz(0, 0, 30); I.cmpwi(0, 0); beq('ws_out');  // insignia VACIA: no mandar \clanAbbrev\\
@@ -916,10 +1000,51 @@ index 1543d44..a3a8bff 100644
 +L('an_none');
 +I.li(3, 0); I.blr();
 +
++// ---- 2.1: Clan al azar: 4 letras A-Z aleatorias y se guardan como en el teclado de "Cambiar clan"
++L('cb_clan');
++I.stdu(1, -144); I.mflr(0); I.std(0, 160);
++laData(12, CLANBUF);
++for (let i = 0; i < 4; i++) {
++  bl('rnd'); I.li(4, 26); I.divwu(0, 3, 4); I.mullw(0, 0, 4); I.subf(3, 0, 3);
++  I.addi(3, 3, 65); I.stb(3, i, 12);
++}
++I.li(0, 0); I.stb(0, 4, 12);
++I.mr(3, 12); callf(CLANSET);
++I.ld(0, 160); I.mtlr0(); I.addi(1, 1, 144); I.blr();
++
++// ---- 2.2: Nombre al azar programa Reparar cuenta 1 s despues (Perfil Aleatorio llama a RANDNAME)
++L('fx_rand');
++I.stdu(1, -192); I.mflr(0); I.std(0, 184);
++for (let i = 0; i < 8; i++) I.stdg(3 + i, 112 + 8 * i, 1);
++callf(STUB_TIME);
++laData(12, FIXTIME); I.stdg(3, 0, 12);
++laData(12, FIXPEND); I.li(0, 1); I.stw(0, 0, 12);
++for (let i = 0; i < 8; i++) I.ldg(3 + i, 112 + 8 * i, 1);
++I.ld(0, 184); I.mtlr0(); I.addi(1, 1, 192);
++W(orig.readUInt32BE(RANDNAME + TOFF));      // stdu r1,-112(r1) de la funcion original
++b(RANDNAME + 4);
++
++// ---- 2.1: al pulsar Reparar cuenta el mensaje del footer es el de Activision
++L('fx_msg');
++W(orig.readUInt32BE(0x348b4 + TOFF)); W(orig.readUInt32BE(0x348b8 + TOFF)); W(orig.readUInt32BE(0x348bc + TOFF));
++laBase(4); laStr(4, 4, 'FIXMSG');
++b(FIX_BODY);
++
++// ---- 2.1: en el submenu de clan se anade "Clan al azar" tras "Reset Clan Tag"
++L('fx_clanopt');
++I.stdu(1, -160); I.mflr(0); I.std(0, 176); I.std(30, 168);
++laData(30, CLANOPD);
++W(0x48000005); const clanHere = pc; I.mflr(11); fix.push([pc, 'cbclan', clanHere]); I.addi(11, 11, 0);
++I.stw(11, 0, 30); I.stw(2, 4, 30);
++I.mr(3, 31); laBase(12); laStr(4, 12, 'CLANRAND'); callf(ADDOPT);
++I.mr(4, 30); callf(SETCB);
++I.ld(30, 168); I.ld(0, 176); I.mtlr0(); I.addi(1, 1, 160);
++b(CLAN_NEXT);
++
  // ---------------- cadenas del parche
  const codeEnd = pc;
  pc = (pc + 15) & ~15;
-@@ -474,18 +935,9 @@ const strs = {};
+@@ -474,18 +1058,9 @@ const strs = {};
  const putStr = (n, s) => { strs[n] = { at: pc, s }; pc += s.length + 1; };
  L('BASE');
  putStr('DIR1', '/dev_hdd0/tmp/Eternal_Engine');
@@ -941,7 +1066,7 @@ index 1543d44..a3a8bff 100644
  putStr('RANDOPT', 'Perfil Aleatorio');
  putStr('PERFLBL', 'Mejorar rendimiento');
  pc = (pc + 15) & ~15;
-@@ -496,11 +948,37 @@ putStr('TPL', T.TPL.join('\0'));                         // adornos (\x01 = el n
+@@ -496,11 +1071,40 @@ putStr('TPL', T.TPL.join('\0'));                         // adornos (\x01 = el n
  putStr('TPLTAG', T.TPLTAG.join('\0'));                   // insignia de cada adorno
  putStr('INGAME', 'cl_ingame');
  putStr('FMT2', ';userinfo "\\name\\%s\\clanAbbrev\\%s\\');
@@ -964,7 +1089,10 @@ index 1543d44..a3a8bff 100644
 +putStr('M_NOMARK', 'no se pudo marcar autoload.txt; no se carga: ');
 +putStr('M_BADPROF', 'perfil incompleto o ilegible; no se aplica: ');
 +putStr('M_NOREAD', 'la carga no llego a leer el perfil: ');
-+putStr('M_RANDFIX', 'Perfil aleatorio pulsado: Reparar cuenta ejecutado');
++putStr('M_RANDFIX', 'Perfil aleatorio pulsado: Reparar cuenta en 1 segundo');
++putStr('FIXMSG', 'Bug de conexion con activision corregido automaticamente');
++putStr('CLANRAND', 'Clan al azar');
++putStr('RETRO', 'Retrocede a la pantalla principal del modo multijugador para aplicar cambios');
  pc = (pc + 15) & ~15;
 -const DVARS = ['cg_fov', 'r_fog', 'fx_enable', 'bg_weaponBobAmplitudeBase', 'cg_overheadNamesSize', 'cg_hudMapBorderWidth', 'compassMaxRange'];
 +for (let i = 0; i < ANTI_NAMES.length; i++) putStr('an_n' + i, ANTI_NAMES[i]);
@@ -980,7 +1108,15 @@ index 1543d44..a3a8bff 100644
  chk(pc <= CAVE_END, 'cave overflow ' + pc.toString(16));
  const BASE = labels.BASE;
  for (const n of Object.keys(strs)) if (strs[n].s !== null) chk(strs[n].at - BASE < 0x8000, 'str too far ' + n);
-@@ -527,15 +1005,40 @@ const relOff = Number(orig.readBigUInt64BE(relPh + 8)), relSz = Number(orig.read
+@@ -512,6 +1116,7 @@ for (const [at, kind, tgt] of fix) {
+   if (kind === 'base') w = (w & 0xffff0000) | ((BASE - tgt) & 0xffff);
+   else if (kind === 'str') { chk(strs[tgt], 'no str ' + tgt); w = (w & 0xffff0000) | ((strs[tgt].at - BASE) & 0xffff); }
+   else if (kind === 'cbrel') { const d = labels.cb_rand - tgt; chk(Math.abs(d) < 0x8000, 'cb range'); w = (w & 0xffff0000) | (d & 0xffff); }
++  else if (kind === 'cbclan') { const d = labels.cb_clan - tgt; chk(Math.abs(d) < 0x8000, 'cb clan range'); w = (w & 0xffff0000) | (d & 0xffff); }
+   else if (kind === 'cbperf') { const d = labels.cb_perf - tgt; chk(Math.abs(d) < 0x8000, 'cb perf range'); w = (w & 0xffff0000) | (d & 0xffff); }
+   else {
+     const t = typeof tgt === 'string' ? labels[tgt] : tgt; chk(t !== undefined, 'label ' + tgt);
+@@ -527,15 +1132,51 @@ const relOff = Number(orig.readBigUInt64BE(relPh + 8)), relSz = Number(orig.read
  chk(relOff + relSz === orig.length, 'reloc segment last');
  const f = Buffer.concat([orig, Buffer.alloc(newRelocs.length * 24)]);
  for (const [a, w] of words) f.writeUInt32BE(w, a + TOFF);
@@ -995,6 +1131,17 @@ index 1543d44..a3a8bff 100644
 +const bwd = (from, to) => (0x48000000 | ((to - from) & 0x3fffffc)) >>> 0;
 +f.writeUInt32BE(bwd(AH_SITE, labels.an_hook), AH_SITE + TOFF);
 +f.writeUInt32BE(bwd(AT_SITE, labels.an_txt), AT_SITE + TOFF);
++f.writeUInt32BE(bwd(FIX_LOAD_LIS, labels.fx_msg), FIX_LOAD_LIS + TOFF);
++f.writeUInt32BE(bwd(RANDNAME, labels.fx_rand), RANDNAME + TOFF);
++f.writeUInt32BE(bwd(CLAN_SITE, labels.fx_clanopt), CLAN_SITE + TOFF);
++{
++  let n = 0;
++  for (let o = relOff; o < relOff + relSz; o += 24) {
++    const at = Number(orig.readBigUInt64BE(o));
++    if (at === FIX_LOAD_LIS + 2 || at === FIX_LOAD_ADDIC + 2) { f.writeUInt32BE(0, o + 12); n++; }
++  }
++  chk(n === 2, 'relocs del mensaje anulados');
++}
 +{
 +  let n = 0;
 +  for (let o = relOff; o < relOff + relSz; o += 24) {
@@ -1024,7 +1171,7 @@ index 1543d44..a3a8bff 100644
  newRelocs.forEach((e, i) => {
    const o = relOff + relSz + i * 24;
    f.writeBigUInt64BE(BigInt(e.off), o); f.writeUInt16BE(0, o + 8); f[o + 10] = 1; f[o + 11] = 0;
-@@ -582,31 +1085,25 @@ for (const [a, v] of slots) {
+@@ -582,31 +1223,25 @@ for (const [a, v] of slots) {
  }
  // diccionario de nombres (las cadenas que usa el switch 0x20b04)
  const dict = [...slots.entries()].filter(([, v]) => v.fns.has(0x20b04)).map(([a]) => a).sort((x, y) => x - y);
@@ -1074,7 +1221,7 @@ index 1543d44..a3a8bff 100644
 -process.exit(errors ? 1 : 0);
 +console.log('escrito -> ' + outPath + ' (' + f.length + ' bytes)');
 diff --git a/texts.js b/texts.js
-index 2b1dde2..bb0a3a9 100644
+index 2b1dde2..865b3ba 100644
 --- a/texts.js
 +++ b/texts.js
 @@ -237,57 +237,10 @@ const BRANDED = {
@@ -1130,7 +1277,7 @@ index 2b1dde2..bb0a3a9 100644
 -
  // ------------------------------------------------------------------ v4 (1.5)
 -const VERSION = '1.7';
-+const VERSION = '2.0';
++const VERSION = '2.2';
  // autores nuevos del proyecto (sustituyen a toda la lista original de creditos)
 -const AUTHORS = ['Christianlg97', 'xXFreshZx', 'Xx.-Gio-.xX'];
 +const AUTHORS = ['XxKnario97xX', 'xXFreshZx', 'Xx.-Gio-.xX'];
