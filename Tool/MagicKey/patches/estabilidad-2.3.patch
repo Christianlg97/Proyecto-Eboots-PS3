@@ -1,5 +1,5 @@
 diff --git a/patch_mw3_v6.js b/patch_mw3_v6.js
-index 1543d44..0c00193 100644
+index 1543d44..189ced7 100644
 --- a/patch_mw3_v6.js
 +++ b/patch_mw3_v6.js
 @@ -1,34 +1,61 @@
@@ -122,7 +122,7 @@ index 1543d44..0c00193 100644
    [0x43548, READFILE, 'w_load'],
    [0x2802c, FRAMEFN, 'w_frame'],
    [0x37890, ADDSUB, 'w_addopt'],
-@@ -55,33 +98,135 @@ const SITES = [
+@@ -55,33 +98,145 @@ const SITES = [
    [0x32a7c, SETNAME, 'w_setname'],
    [0x31464, SUBTITLE, 'w_perfopt'],
  ];
@@ -223,7 +223,17 @@ index 1543d44..0c00193 100644
 +];
 +const ANTI = [['relay', 'an_t_relay'], ...ANTI_NAMES.map(n => [n, 'an_t_gen'])];
 +const ANTI_TXT = BSS + 0x2e0;   // 64 bits: puntero al texto del log de la ultima coincidencia
++const ANTI_DROP = BSS + 0x34c; // 2.3: 1 = coincidencia "relay": se registra, se expulsa y el mensaje NO llega al juego
++// 2.3: puntos del bloque relay que decidian si el mensaje se reenviaba al juego (funcion 0x2c308)
++const RL_GATE = 0x2c604;       // beq 0x2d1cc: con "Anti-cong. paquete" apagado se saltaba toda la comprobacion
++const RL_SIL = 0x2c720;        // bc !lt 0x2d1cc: caso "registrado sin accion" (reenviaba el relay)
++const RL_TAIL = 0x2c854;       // b 0x2d1cc: fin del cuerpo de la alerta
++const RL_ACT = 0x2c724, RL_FWD = 0x2d1cc, RL_DROP_EXIT = 0x2d220;
 +chk(orig.readUInt32BE(AH_SITE + TOFF) === 0x30610090, 'sitio 0x2c618 (addic r3,r1,144)');
++chk(orig.readUInt32BE(RL_GATE + TOFF) === 0x41820bc8, 'sitio 0x2c604 (beq 0x2d1cc)');
++chk(orig.readUInt32BE(RL_SIL + TOFF) === 0x40800aac, 'sitio 0x2c720 (bc !lt 0x2d1cc)');
++chk(orig.readUInt32BE(RL_TAIL + TOFF) === 0x48000978, 'sitio 0x2c854 (b 0x2d1cc)');
++for (const site of [RL_GATE, RL_SIL, RL_TAIL]) for (const r of P.relocs) chk((r.raddr & ~3) !== site, 'reloc en sitio relay ' + site.toString(16));
 +chk(orig.readUInt32BE(AT_SITE + TOFF) === 0x33c51cf4, 'sitio 0x2c7f8 (addic r30,r5,7412)');
 +for (const r of P.relocs) chk((r.raddr & ~3) !== AH_SITE, 'reloc en sitio AH');
 +// la mitad baja del addic de 0x2c7f8 tiene su relocalizacion: se anula en la tabla (tipo NONE)
@@ -268,7 +278,7 @@ index 1543d44..0c00193 100644
  
  // ---------------- ensamblador
  const out = []; const labels = {}; const fix = []; const newRelocs = [];
-@@ -107,6 +252,8 @@ const I = {
+@@ -107,6 +262,8 @@ const I = {
    cmpw: (a, b) => W((0x7c000000 | (a << 16) | (b << 11)) >>> 0),
    cmplw: (a, b) => W((0x7c000040 | (a << 16) | (b << 11)) >>> 0),
    cmpld: (a, b) => W((0x7c200040 | (a << 16) | (b << 11)) >>> 0),
@@ -277,7 +287,7 @@ index 1543d44..0c00193 100644
    // formas generales (base en cualquier registro)
    ldg: (t, d, a) => W((0xe8000000 | (t << 21) | (a << 16) | (d & 0xfffc)) >>> 0),
    stdg: (s, d, a) => W((0xf8000000 | (s << 21) | (a << 16) | (d & 0xfffc)) >>> 0),
-@@ -142,170 +289,514 @@ const callOpd = () => { I.std(2, 40); I.lwz(0, 0, 30); I.lwz(2, 4, 30); I.mtctr(
+@@ -142,170 +299,514 @@ const callOpd = () => { I.std(2, 40); I.lwz(0, 0, 30); I.lwz(2, 4, 30); I.mtctr(
  L('ensure');
  I.stdu(1, -128); I.mflr(0); I.std(0, 144); I.std(31, 120);
  laBase(31);
@@ -901,7 +911,7 @@ index 1543d44..0c00193 100644
  callf(RANDNAME);
  callf(RANDPREST);
  I.mftb(3);
-@@ -325,7 +816,7 @@ I.ld(0, 160); I.mtlr0(); I.addi(1, 1, 144); I.blr();
+@@ -325,7 +826,7 @@ I.ld(0, 160); I.mtlr0(); I.addi(1, 1, 144); I.blr();
  L('w_addopt');
  I.stdu(1, -160); I.mflr(0); I.std(0, 176); I.std(29, 128); I.std(30, 136); I.std(31, 144);
  I.mr(31, 3); bl(ADDSUB); I.ld(2, 40);
@@ -910,7 +920,7 @@ index 1543d44..0c00193 100644
  W(0x48000005); const cbHere = pc; I.mflr(11); fix.push([pc, 'cbrel', cbHere]); I.addi(11, 11, 0);
  I.stw(11, 0, 30); I.stw(2, 4, 30);         // OPD = { cb_rand, TOC }
  I.mr(3, 31); laBase(29); laStr(4, 29, 'RANDOPT'); bl(ADDOPT); I.ld(2, 40);
-@@ -423,7 +914,7 @@ I.add(7, 6, 5); I.addi(7, 7, -1);
+@@ -423,7 +924,7 @@ I.add(7, 6, 5); I.addi(7, 7, -1);
  I.cmpwi(7, T.MAX_NAME); ble('gn_fmt0');
  laStr(9, 29, 'TPL');                                                   // no cabe: sin adorno
  L('gn_fmt0'); I.mr(4, 9);
@@ -919,7 +929,7 @@ index 1543d44..0c00193 100644
  L('gn_fmt');
  I.lbz(0, 0, 4); I.cmpwi(0, 0); beq('gn_fend');
  I.cmplw(5, 7); bge('gn_fend');
-@@ -446,27 +937,120 @@ I.ld(28, 120); I.ld(29, 128); I.ld(30, 136); I.ld(31, 144); I.ld(0, 192); I.mtlr
+@@ -446,27 +947,145 @@ I.ld(28, 120); I.ld(29, 128); I.ld(30, 136); I.ld(31, 144); I.ld(0, 192); I.mtlr
  // Copia el mecanismo de 0x20a08: va(formato, ...) y luego Cbuf_AddText(0, texto).
  L('w_setname');
  I.stdu(1, -192); I.mflr(0); I.std(0, 208); I.std(29, 144); I.std(30, 152); I.std(31, 160);
@@ -973,8 +983,18 @@ index 1543d44..0c00193 100644
 +I.cmplwi(6, 0x10); blt('an_in'); I.ori(3, 11, 0);   // mismo que 0x2c61c-0x2c624
 +L('an_in');
 +laBase(12);                                 // r12 = BASE del pool
++// 2.3: "relay" por prefijo (cualquier nombre que empiece por relay y tenga 5 o mas caracteres)
++I.cmplwi(31, 5); blt('an_gen');
++I.lis(0, 0x7265); I.ori(0, 0, 0x6c61); I.lwz(4, 0, 3); I.cmpw(4, 0); bne('an_gen');   // "rela"
++I.lbz(4, 4, 3); I.cmpwi(4, 0x79); bne('an_gen');                                      // "y"
++laStr(3, 12, 'an_t_relay');
++laData(4, ANTI_DROP); I.li(0, 1); I.stw(0, 0, 4);
++laData(4, ANTI_TXT); I.stdg(3, 0, 4);
++b(AH_BODY);
++L('an_gen');
 +bl('an_cmd');
 +I.cmpwi(3, 0); beq('an_no');
++laData(4, ANTI_DROP); I.li(0, 0); I.stw(0, 0, 4);
 +laData(4, ANTI_TXT); I.stdg(3, 0, 4);
 +b(AH_BODY);
 +L('an_no');
@@ -999,6 +1019,21 @@ index 1543d44..0c00193 100644
 +I.addi(5, 5, 12); b('an_loop');
 +L('an_none');
 +I.li(3, 0); I.blr();
++// 2.3: salidas del bloque relay (ver RL_SIL y RL_TAIL)
++L('rl_sil');                                // desde 0x2c720; CR0 = cmpwi r3,0 de 0x2c71c
++bge('rl_ge');
++b(RL_ACT);                                  // r3 < 0: accion, igual que el original
++L('rl_ge');
++laData(9, ANTI_DROP); I.lwz(9, 0, 9); I.cmpwi(9, 0);
++bne('rl_drop');                             // relay sin accion: se descarta sin llamar al juego
++b(RL_FWD);                                  // mensaje sin relay: se reenvia, igual que el original
++L('rl_fwd');                                // desde 0x2c854: fin del cuerpo de la alerta
++laData(9, ANTI_DROP); I.lwz(9, 0, 9); I.cmpwi(9, 0);
++bne('rl_drop');
++b(RL_FWD);
++L('rl_drop');
++I.li(27, 0);                                // el juego no recibe el mensaje; la funcion devuelve 0
++b(RL_DROP_EXIT);
 +
 +// ---- 2.1: Clan al azar: 4 letras A-Z aleatorias y se guardan como en el teclado de "Cambiar clan"
 +L('cb_clan');
@@ -1044,7 +1079,7 @@ index 1543d44..0c00193 100644
  // ---------------- cadenas del parche
  const codeEnd = pc;
  pc = (pc + 15) & ~15;
-@@ -474,18 +1058,9 @@ const strs = {};
+@@ -474,18 +1093,9 @@ const strs = {};
  const putStr = (n, s) => { strs[n] = { at: pc, s }; pc += s.length + 1; };
  L('BASE');
  putStr('DIR1', '/dev_hdd0/tmp/Eternal_Engine');
@@ -1066,7 +1101,7 @@ index 1543d44..0c00193 100644
  putStr('RANDOPT', 'Perfil Aleatorio');
  putStr('PERFLBL', 'Mejorar rendimiento');
  pc = (pc + 15) & ~15;
-@@ -496,11 +1071,40 @@ putStr('TPL', T.TPL.join('\0'));                         // adornos (\x01 = el n
+@@ -496,11 +1106,40 @@ putStr('TPL', T.TPL.join('\0'));                         // adornos (\x01 = el n
  putStr('TPLTAG', T.TPLTAG.join('\0'));                   // insignia de cada adorno
  putStr('INGAME', 'cl_ingame');
  putStr('FMT2', ';userinfo "\\name\\%s\\clanAbbrev\\%s\\');
@@ -1108,7 +1143,7 @@ index 1543d44..0c00193 100644
  chk(pc <= CAVE_END, 'cave overflow ' + pc.toString(16));
  const BASE = labels.BASE;
  for (const n of Object.keys(strs)) if (strs[n].s !== null) chk(strs[n].at - BASE < 0x8000, 'str too far ' + n);
-@@ -512,6 +1116,7 @@ for (const [at, kind, tgt] of fix) {
+@@ -512,6 +1151,7 @@ for (const [at, kind, tgt] of fix) {
    if (kind === 'base') w = (w & 0xffff0000) | ((BASE - tgt) & 0xffff);
    else if (kind === 'str') { chk(strs[tgt], 'no str ' + tgt); w = (w & 0xffff0000) | ((strs[tgt].at - BASE) & 0xffff); }
    else if (kind === 'cbrel') { const d = labels.cb_rand - tgt; chk(Math.abs(d) < 0x8000, 'cb range'); w = (w & 0xffff0000) | (d & 0xffff); }
@@ -1116,7 +1151,7 @@ index 1543d44..0c00193 100644
    else if (kind === 'cbperf') { const d = labels.cb_perf - tgt; chk(Math.abs(d) < 0x8000, 'cb perf range'); w = (w & 0xffff0000) | (d & 0xffff); }
    else {
      const t = typeof tgt === 'string' ? labels[tgt] : tgt; chk(t !== undefined, 'label ' + tgt);
-@@ -527,15 +1132,51 @@ const relOff = Number(orig.readBigUInt64BE(relPh + 8)), relSz = Number(orig.read
+@@ -527,15 +1167,54 @@ const relOff = Number(orig.readBigUInt64BE(relPh + 8)), relSz = Number(orig.read
  chk(relOff + relSz === orig.length, 'reloc segment last');
  const f = Buffer.concat([orig, Buffer.alloc(newRelocs.length * 24)]);
  for (const [a, w] of words) f.writeUInt32BE(w, a + TOFF);
@@ -1130,6 +1165,9 @@ index 1543d44..0c00193 100644
 +f.writeUInt32BE(0xffffffff, strs.ANTI_TAB.at + 12 * ANTI.length + TOFF);
 +const bwd = (from, to) => (0x48000000 | ((to - from) & 0x3fffffc)) >>> 0;
 +f.writeUInt32BE(bwd(AH_SITE, labels.an_hook), AH_SITE + TOFF);
++f.writeUInt32BE(0x60000000, RL_GATE + TOFF);                  // 2.3: nop: los nombres siempre se comprueban
++f.writeUInt32BE(bwd(RL_SIL, labels.rl_sil), RL_SIL + TOFF);
++f.writeUInt32BE(bwd(RL_TAIL, labels.rl_fwd), RL_TAIL + TOFF);
 +f.writeUInt32BE(bwd(AT_SITE, labels.an_txt), AT_SITE + TOFF);
 +f.writeUInt32BE(bwd(FIX_LOAD_LIS, labels.fx_msg), FIX_LOAD_LIS + TOFF);
 +f.writeUInt32BE(bwd(RANDNAME, labels.fx_rand), RANDNAME + TOFF);
@@ -1171,7 +1209,7 @@ index 1543d44..0c00193 100644
  newRelocs.forEach((e, i) => {
    const o = relOff + relSz + i * 24;
    f.writeBigUInt64BE(BigInt(e.off), o); f.writeUInt16BE(0, o + 8); f[o + 10] = 1; f[o + 11] = 0;
-@@ -582,31 +1223,25 @@ for (const [a, v] of slots) {
+@@ -582,31 +1261,25 @@ for (const [a, v] of slots) {
  }
  // diccionario de nombres (las cadenas que usa el switch 0x20b04)
  const dict = [...slots.entries()].filter(([, v]) => v.fns.has(0x20b04)).map(([a]) => a).sort((x, y) => x - y);
@@ -1221,7 +1259,7 @@ index 1543d44..0c00193 100644
 -process.exit(errors ? 1 : 0);
 +console.log('escrito -> ' + outPath + ' (' + f.length + ' bytes)');
 diff --git a/texts.js b/texts.js
-index 2b1dde2..865b3ba 100644
+index 2b1dde2..99cf9ea 100644
 --- a/texts.js
 +++ b/texts.js
 @@ -237,57 +237,10 @@ const BRANDED = {
@@ -1277,7 +1315,7 @@ index 2b1dde2..865b3ba 100644
 -
  // ------------------------------------------------------------------ v4 (1.5)
 -const VERSION = '1.7';
-+const VERSION = '2.2';
++const VERSION = '2.3';
  // autores nuevos del proyecto (sustituyen a toda la lista original de creditos)
 -const AUTHORS = ['Christianlg97', 'xXFreshZx', 'Xx.-Gio-.xX'];
 +const AUTHORS = ['XxKnario97xX', 'xXFreshZx', 'Xx.-Gio-.xX'];

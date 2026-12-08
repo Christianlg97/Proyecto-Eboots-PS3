@@ -20,8 +20,8 @@ Ya están instalados:
 ```text
 patches/
 ├── README.md
-├── estabilidad-2.2.patch
-└── estabilidad-2.2.json      kind: "SPRX"
+├── estabilidad-2.3.patch
+└── estabilidad-2.3.json      kind: "SPRX"
 ```
 
 El `.patch` es un diff de las fuentes de partida de `engine/patch-sources/mw3-eternal/` (SHA-256 del diff: `e466cf07e9749de8a1cf1ab5edf73f39bfc1bdfe155dca8a7c6b030cd2016029`). Modifica **código JavaScript**, por lo que necesita su receta `.json` y esas fuentes; no basta con copiarlo sobre un PRX. Sustituye a la receta 1.9, que incluye todos sus cambios y no estaba en Git; antes sustituyó a la 1.8, que sigue en el historial (`68f558e:Tool/MagicKey/patches/SPRX/`). Las ediciones posteriores necesitan volver a validar fuentes, límites y hashes de la receta.

@@ -15,7 +15,7 @@ const { Emu } = require('./ppc-emulator.js');
 const root = path.resolve(__dirname, '..');
 const repo = path.resolve(root, '..', '..');
 const X = require(path.join(root, 'engine/patch-sources/mw3-eternal/prx.js'));
-const recipe = JSON.parse(fs.readFileSync(path.join(root, 'patches/estabilidad-2.2.json'), 'utf8'));
+const recipe = JSON.parse(fs.readFileSync(path.join(root, 'patches/estabilidad-2.3.json'), 'utf8'));
 const sha256 = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 
 const DIR = '/dev_hdd0/tmp/Eternal_Engine/MW3', AUTO = DIR + '/autoload.txt', ALOG = DIR + '/autoload_log.txt';
@@ -49,7 +49,7 @@ function buildPrx(temporary) {
     fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n'));
   }
   const patchFile = path.join(temporary, 'recipe.patch');
-  fs.writeFileSync(patchFile, fs.readFileSync(path.join(root, 'patches/estabilidad-2.2.patch'), 'utf8').replace(/\r\n/g, '\n'));
+  fs.writeFileSync(patchFile, fs.readFileSync(path.join(root, 'patches/estabilidad-2.3.patch'), 'utf8').replace(/\r\n/g, '\n'));
   command('git.exe', ['-c', 'core.autocrlf=false', 'apply', '--', patchFile], { cwd: source });
   const output = path.join(temporary, 'MW3Eternal-2.0.prx');
   command(process.execPath, [path.join(source, recipe.entry), original, output], { cwd: source });

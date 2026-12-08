@@ -126,8 +126,8 @@ test('CLI export, compile, sign, repeat and source-patch chaining preserve input
     const bytePatch = path.join(temp, 'patches', fs.readdirSync(path.join(temp, 'patches')).find(name => name.endsWith('.json')));
     const savedPatch = path.join(temp, 'saved-patch.json');
     assert.ok(bytePatch.startsWith(temp + path.sep)); fs.renameSync(bytePatch, savedPatch);
-    put(path.join(root, 'patches/estabilidad-2.2.patch'), path.join(temp, 'patches/estabilidad-2.2.patch'));
-    put(path.join(root, 'patches/estabilidad-2.2.json'), path.join(temp, 'patches/estabilidad-2.2.json'));
+    put(path.join(root, 'patches/estabilidad-2.3.patch'), path.join(temp, 'patches/estabilidad-2.3.patch'));
+    put(path.join(root, 'patches/estabilidad-2.3.json'), path.join(temp, 'patches/estabilidad-2.3.json'));
     put(original, input); invoke('9');
     const configSource = path.join(temp, 'config-source');
     invoke('export-json', path.join(temp, 'output/CEX/MW3Eternal.sprx'), { MK_CONFIG: configSource });

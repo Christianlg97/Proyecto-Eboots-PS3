@@ -89,6 +89,9 @@ class Emu {
           case 151: this.w32(Number(((rA ? r[rA] : 0n) + r[rB]) & M32), r[rD]); return next;
           case 215: this.w8(Number(((rA ? r[rA] : 0n) + r[rB]) & M32), r[rD]); return next;
           case 266: r[rD] = (r[rA] + r[rB]) & M64; if (rc) rec(r[rD]); return next;
+          case 8: r[rD] = (r[rB] - r[rA]) & M64; if (rc) rec(r[rD]); return next;          // subfc (sin acarreo)
+          case 10: r[rD] = (r[rA] + r[rB]) & M64; if (rc) rec(r[rD]); return next;         // addc (sin acarreo)
+          case 26: { const v = Number(r[rD] & M32); let n = 0; while (n < 32 && !((v >>> (31 - n)) & 1)) n++; r[rA] = BigInt(n); if (rc) rec(r[rA]); return next; } // cntlzw
           case 40: r[rD] = (r[rB] - r[rA]) & M64; if (rc) rec(r[rD]); return next;
           case 444: r[rA] = r[rD] | r[rB]; if (rc) rec(r[rA]); return next;
           case 316: r[rA] = r[rD] ^ r[rB]; if (rc) rec(r[rA]); return next;

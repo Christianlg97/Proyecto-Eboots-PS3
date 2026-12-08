@@ -1,6 +1,6 @@
 {
   "format": "MagicKey-source-v1",
-  "name": "MW3 Eternal 2.2 - Nombre al azar y Perfil Aleatorio con Reparar cuenta, avisos y nombre aplicado; interruptores y protecciones con ciclo off/on; Clan al azar",
+  "name": "MW3 Eternal 2.3 - Anticongelacion relay: se descarta sin llegar al juego, prefijo relay y puerta de paquete siempre activa; sobre la 2.2",
   "kind": "SPRX",
   "source": "mw3-eternal",
   "entry": "patch_mw3_v6.js",
@@ -13,9 +13,10 @@
     "70c4f26ea51ac02912c4c83fbe63e9df7741518bd46b6e647b37f3f6cb3a8ac4",
     "c7e62628732bc2755e501e93e2fec0f68e5281af1910f899a8691d1f2b9d335e",
     "5d232064ea4c8cb91ffe7df12a33ebc8b05dd26998a298d261109ca1e11548a5",
-    "aebf66fdee3870c0c0bd556ee92030191c7abad51058dc206b5c8532f90ca5da"
+    "aebf66fdee3870c0c0bd556ee92030191c7abad51058dc206b5c8532f90ca5da",
+    "5edeca0fad6f94237319e47da553cec9048f52395e107f9b1e779220c3062966"
   ],
-  "outputSha256": "5edeca0fad6f94237319e47da553cec9048f52395e107f9b1e779220c3062966",
+  "outputSha256": "d0c2a1da8acfbe9b970cb42e600d8af8d3662281732d9f386f3803a4a6a1d308",
   "baseFile": "../../COD_Mw3/Base 1 (Eternal)/SPRX/MW3Eternal.sprx",
   "baseSha256": "b75555aa4743d639107b87b671a43dd85e809bfc1a73131ba99c4020251f9ac3"
 }

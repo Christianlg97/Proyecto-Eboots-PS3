@@ -11,7 +11,7 @@ const { createHash } = require('node:crypto');
 
 const root = path.resolve(__dirname, '..');
 const repo = path.resolve(root, '..', '..');
-const recipe = JSON.parse(fs.readFileSync(path.join(root, 'patches/estabilidad-2.2.json'), 'utf8'));
+const recipe = JSON.parse(fs.readFileSync(path.join(root, 'patches/estabilidad-2.3.json'), 'utf8'));
 const digest = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 
 function command(program, args, options = {}) {
@@ -56,7 +56,7 @@ test('patching pipeline and failure isolation', async t => {
         fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n'));
       }
       const patchFile = path.join(temporary, 'check-names.patch');
-      fs.writeFileSync(patchFile, fs.readFileSync(path.join(root, 'patches/estabilidad-2.2.patch'), 'utf8').replace(/\r\n/g, '\n'));
+      fs.writeFileSync(patchFile, fs.readFileSync(path.join(root, 'patches/estabilidad-2.3.patch'), 'utf8').replace(/\r\n/g, '\n'));
       const apply = command('git.exe', ['-c', 'core.autocrlf=false', 'apply', '--', patchFile], { cwd: source });
       assert.equal(apply.status, 0, apply.stdout + apply.stderr);
       const texts = require(path.join(source, 'texts.js'));
@@ -119,7 +119,8 @@ test('patching pipeline and failure isolation', async t => {
         '70c4f26ea51ac02912c4c83fbe63e9df7741518bd46b6e647b37f3f6cb3a8ac4',   // primera instantanea 1.8
         'c7e62628732bc2755e501e93e2fec0f68e5281af1910f899a8691d1f2b9d335e',   // 1.8
         '5d232064ea4c8cb91ffe7df12a33ebc8b05dd26998a298d261109ca1e11548a5',   // 1.8 sin Direccion IP
-        'aebf66fdee3870c0c0bd556ee92030191c7abad51058dc206b5c8532f90ca5da',   // 1.9 (release vigente)
+        'aebf66fdee3870c0c0bd556ee92030191c7abad51058dc206b5c8532f90ca5da',   // 1.9
+        '5edeca0fad6f94237319e47da553cec9048f52395e107f9b1e779220c3062966',   // 2.2 (release anterior)
       ]);
       assert.equal(recipe.baseSha256, recipe.inputSha256[0]);
       assert.ok(fs.existsSync(path.resolve(root, recipe.baseFile)));
@@ -168,7 +169,7 @@ test('patching pipeline and failure isolation', async t => {
       fs.cpSync(path.join(root, 'patches'), path.join(clone, 'patches'), { recursive: true });
       const textFiles = fs.readdirSync(path.join(clone, 'engine/patch-sources/mw3-eternal'))
         .filter(name => name.endsWith('.js')).map(name => path.join(clone, 'engine/patch-sources/mw3-eternal', name));
-      textFiles.push(path.join(clone, 'patches/estabilidad-2.2.patch'));
+      textFiles.push(path.join(clone, 'patches/estabilidad-2.3.patch'));
       for (const file of textFiles) fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/\r?\n/g, '\r\n'));
       const before = textFiles.map(digest);
       const directory = path.join(temporary, 'crlf-input');
@@ -216,7 +217,7 @@ test('patching pipeline and failure isolation', async t => {
       assert.match(legacy.stdout, /input\\SPRX\\ es de la estructura anterior/);
       assert.match(legacy.stderr, /No hay \.BIN, \.ELF, \.sprx ni \.prx en input/);
       const badRoot = path.join(temporary, 'bad-recipe');
-      put(path.join(root, 'patches/estabilidad-2.2.patch'), badRoot, 'patches/missing.patch');
+      put(path.join(root, 'patches/estabilidad-2.3.patch'), badRoot, 'patches/missing.patch');
       const result = command(process.execPath, [path.join(root, 'engine/apply-patches.js'), badRoot, path.join(directory, 'input'), path.join(directory, 'output')]);
       assert.equal(result.status, 1);
       assert.match(result.stderr, /falta missing\.json/);

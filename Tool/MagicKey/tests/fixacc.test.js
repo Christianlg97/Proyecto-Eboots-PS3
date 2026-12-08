@@ -4,7 +4,7 @@
 // al ejecutarse muestra el aviso de Activision y, dos segundos despues, el aviso de Retrocede.
 // "Clan al azar" genera una etiqueta de clan de 4 letras.
 // Solo escribe en TEMP. No sustituye la prueba en una PS3.
-// MK_PATCH_20 permite probar otro .patch de 2.x (por defecto, patches/estabilidad-2.2.patch).
+// MK_PATCH_20 permite probar otro .patch de 2.x (por defecto, patches/estabilidad-2.3.patch).
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -16,7 +16,7 @@ const { Emu } = require('./ppc-emulator.js');
 const root = path.resolve(__dirname, '..');
 const repo = path.resolve(root, '..', '..');
 const X = require(path.join(root, 'engine/patch-sources/mw3-eternal/prx.js'));
-const PATCH = process.env.MK_PATCH_20 || path.join(root, 'patches/estabilidad-2.2.patch');
+const PATCH = process.env.MK_PATCH_20 || path.join(root, 'patches/estabilidad-2.3.patch');
 const FIXACC = 0x34830, RANDNAME = 0x32a3c, RANDPREST = 0x32c94, WRITEMEM = 0x4a1f4, MSGFN = 0x2a1a0;
 const CLANSET = 0x32938, STUB_TIME = 0x5f574, GETOPD = 0x49b54, FRAMEFN = 0x2802c, ORIGINAL_FRAME = 0x22af8;
 const CAVE_FROM = 0xd980, CAVE_TO = 0x1d980;

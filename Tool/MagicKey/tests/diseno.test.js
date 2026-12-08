@@ -3,7 +3,7 @@
 // Ajustes de diseno por defecto (2.0): ejecuta el callback de fotograma real del PRX generado
 // sobre una estructura de ajustes vacia y comprueba los valores escritos, que solo se aplican una vez.
 // Solo escribe en TEMP. No sustituye la prueba en una PS3.
-// MK_PATCH_20 permite probar otro .patch de 2.0 (por defecto, patches/estabilidad-2.2.patch).
+// MK_PATCH_20 permite probar otro .patch de 2.0 (por defecto, patches/estabilidad-2.3.patch).
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -15,7 +15,7 @@ const { Emu } = require('./ppc-emulator.js');
 const root = path.resolve(__dirname, '..');
 const repo = path.resolve(root, '..', '..');
 const X = require(path.join(root, 'engine/patch-sources/mw3-eternal/prx.js'));
-const PATCH = process.env.MK_PATCH_20 || path.join(root, 'patches/estabilidad-2.2.patch');
+const PATCH = process.env.MK_PATCH_20 || path.join(root, 'patches/estabilidad-2.3.patch');
 
 const SETTINGS = 0x8d748;                 // puntero a la estructura de ajustes (1004 bytes)
 const BSS = 0x8dcf8;

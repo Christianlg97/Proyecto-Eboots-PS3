@@ -4,7 +4,7 @@
 // Recorre la ruta real: sitio 0x2c618 -> gancho en la cueva -> comprobacion de nombres ->
 // vuelta al bloque "relay" (0x2c61c) o salto al cuerpo de coincidencia (0x2c68c).
 // Solo escribe en TEMP. No sustituye la prueba en una PS3.
-// MK_PATCH_20 permite probar otro .patch de 2.0 (por defecto, patches/estabilidad-2.2.patch).
+// MK_PATCH_20 permite probar otro .patch de 2.0 (por defecto, patches/estabilidad-2.3.patch).
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -20,8 +20,8 @@ const X = require(path.join(root, 'engine/patch-sources/mw3-eternal/prx.js'));
 const sha256 = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 
 const ORIGINAL_SHA = 'b75555aa4743d639107b87b671a43dd85e809bfc1a73131ba99c4020251f9ac3';
-const OUTPUT_SHA = '5edeca0fad6f94237319e47da553cec9048f52395e107f9b1e779220c3062966';
-const PATCH = process.env.MK_PATCH_20 || path.join(root, 'patches/estabilidad-2.2.patch');
+const OUTPUT_SHA = 'd0c2a1da8acfbe9b970cb42e600d8af8d3662281732d9f386f3803a4a6a1d308';
+const PATCH = process.env.MK_PATCH_20 || path.join(root, 'patches/estabilidad-2.3.patch');
 
 // Sitios del bloque "relay" en el PRX original (direcciones virtuales).
 const AH_SITE = 0x2c618, AH_NOMATCH = 0x2c628, AH_BODY = 0x2c68c, AT_SITE = 0x2c7f8, AT_RET = 0x2c7fc;
@@ -125,7 +125,7 @@ test('coincidencia exacta: prefijos, sufijos, mayusculas y otros nombres no coin
   const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'MagicKey_anticmd_'));
   try {
     const emu = loadEmu(temporary);
-    const misses = ['pa_join', 'pa_joinedx', 'keepaliv', 'keepalivee', 'PH', 'Partystate', 'relayy', 'rela',
+    const misses = ['pa_join', 'pa_joinedx', 'keepaliv', 'keepalivee', 'PH', 'Partystate', 'rela',
       'migrateto', 'sessinfo', 'nominee', 'mstart', 'print', 'x', 'endpart', 'pa_dis '];
     for (const name of misses) {
       assert.equal(check(emu, name).exit, 'no-match', 'no debe coincidir: "' + name + '"');
